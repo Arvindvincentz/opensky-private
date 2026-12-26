@@ -164,6 +164,10 @@
           placeholder: "Anything Sachi dive should keep in mind about you",
         });
         aboutInput.value = prefs.aboutMe || "";
+        const status = tip("");
+        status.hidden = true;
+        status.setAttribute("role", "status");
+        status.setAttribute("aria-live", "polite");
         return [
           h(".lab", null, "Your name"),
           nameInput,
@@ -200,12 +204,17 @@
             "pri",
             "Save",
             attempt(async () => {
+              status.hidden = true;
+              const cur = api.prefs;
               const nextName = nameInput.value.trim();
               const nextAbout = aboutInput.value.trim();
-              await set("callName", nextName);
-              await set("aboutMe", nextAbout);
+              if (nextName !== (cur.callName || "")) await set("callName", nextName);
+              if (nextAbout !== (cur.aboutMe || "")) await set("aboutMe", nextAbout);
+              status.textContent = "Saved";
+              status.hidden = false;
             }),
           ),
+          status,
         ];
       },
       controlSpeed() {
@@ -237,15 +246,28 @@
       },
       quiet() {
         const prefs = api.prefs;
+        const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
         const startInput = h("input", {
           type: "time",
           value: prefs.quietHoursStart || "23:00",
-          onchange: attempt(() => set("quietHoursStart", startInput.value)),
+          onchange: attempt(() => {
+            if (!timeRe.test(startInput.value)) {
+              startInput.value = api.prefs.quietHoursStart || "23:00";
+              return;
+            }
+            return set("quietHoursStart", startInput.value);
+          }),
         });
         const endInput = h("input", {
           type: "time",
           value: prefs.quietHoursEnd || "07:00",
-          onchange: attempt(() => set("quietHoursEnd", endInput.value)),
+          onchange: attempt(() => {
+            if (!timeRe.test(endInput.value)) {
+              endInput.value = api.prefs.quietHoursEnd || "07:00";
+              return;
+            }
+            return set("quietHoursEnd", endInput.value);
+          }),
         });
         return [
           toggles(

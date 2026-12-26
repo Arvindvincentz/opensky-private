@@ -316,7 +316,8 @@ function finish({ kind, text, notice: problem }) {
   if (kind === "reply") {
     show(voice ? "listening" : "idle");
     showReply(text);
-    if (text && prefs?.readAloud)
+    // Skip TTS while the mic is actively listening to avoid feedback loops.
+    if (text && prefs?.readAloud && !voice)
       window.SachiSettingsExtras?.speak?.(text, prefs);
     return announce(text);
   }

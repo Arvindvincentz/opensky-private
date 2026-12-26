@@ -91,6 +91,15 @@ test("personalizationPrompt builds OpenPhoneUse-style Personalization block", ()
   assert.match(prompt, /- Answer length: short,/);
   assert.match(prompt, /- What the user told you about themselves: Windows developer/);
   assert.equal(personalizationPrompt({}), "");
+  assert.equal(
+    personalizationPrompt({
+      callName: "",
+      aboutMe: "",
+      tone: "formal",
+      answerLength: "normal",
+    }),
+    "",
+  );
 });
 
 test("searchSettings finds entries by title and keywords", () => {

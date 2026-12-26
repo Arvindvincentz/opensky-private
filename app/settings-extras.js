@@ -106,7 +106,6 @@ function personalizationPrompt(config = {}) {
     callName ||
     aboutMe ||
     config.tone === "casual" ||
-    config.tone === "formal" ||
     config.answerLength === "short" ||
     config.answerLength === "detailed";
   if (!hasAny) return "";

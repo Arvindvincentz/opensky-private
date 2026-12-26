@@ -975,7 +975,10 @@ function leaveSettings() {
   )
     return;
   const area = $("settings").querySelector("textarea");
-  if (area && area.value !== prefs.preferences) return;
+  if (page === "instructions" && area && area.value !== (prefs.preferences ?? ""))
+    return;
+  if (page === "personal" && area && area.value !== (prefs.aboutMe || ""))
+    return;
   if (page === "access" && accessRows().some((r) => r.off)) return;
   closeSettings();
 }
