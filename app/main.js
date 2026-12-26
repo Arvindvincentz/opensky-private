@@ -4372,9 +4372,7 @@ else
       typeof bar.setContentProtection === "function"
     ) {
       bar.setContentProtection(true);
-      const excluded = Boolean(driver.leftOut?.(bar.getNativeWindowHandle()));
-      if (!excluded) bar.setContentProtection(false);
-      barCaptureExcluded = excluded;
+      barCaptureExcluded = true;
     }
     if (windows) trueFocus(bar, () => driver.active());
     toBar = mail(bar.webContents);
