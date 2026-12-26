@@ -558,6 +558,7 @@
 
   function cleanForSpeech(text) {
     return String(text || "")
+      .replace(/\[\[TERMINAL:[^\]]*\]\]/g, " ")
       .replace(/```[\s\S]*?```/g, " ")
       .replace(/`([^`]+)`/g, "$1")
       .replace(/\*\*([^*]+)\*\*/g, "$1")

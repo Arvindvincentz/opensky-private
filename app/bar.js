@@ -144,7 +144,7 @@ function show(next, text = "") {
   hint = "";
   if (!["idle", "listening"].includes(next)) closeSheet();
   announce(next === "listening" ? tr("Listening") : text);
-  if (next === "done" && text && prefs?.readAloud)
+  if (next === "done" && text && prefs?.readAloud && !voice)
     window.SachiSettingsExtras?.speak?.(text, prefs);
   refresh();
 }
@@ -305,7 +305,7 @@ function finish({ kind, text, notice: problem }) {
   if (kind === "missed" || kind === "note") {
     show("idle");
     hint = text;
-    if (kind === "note" && text && prefs?.readAloud)
+    if (kind === "note" && text && prefs?.readAloud && !voice)
       window.SachiSettingsExtras?.speak?.(text, prefs);
     announce(text);
     doneTimer = setTimeout(() => {

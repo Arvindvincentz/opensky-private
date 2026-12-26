@@ -4362,6 +4362,7 @@ else
       unseen = new Unseen({ win: overlay, needed, showing: () => pointing });
     }
     bar = windowFor("bar", compact);
+    if (process.platform === "win32") bar.setContentProtection?.(true);
     if (windows) trueFocus(bar, () => driver.active());
     toBar = mail(bar.webContents);
     visibility = new Visibility(bar, driver, driver.leaving && barLeaves);
