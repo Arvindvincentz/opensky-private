@@ -211,7 +211,12 @@
       ...searchBar(api),
       ...groups
         .map((group) => {
-          const rows = (group.ids || []).map((id) => byId[id]).filter(Boolean);
+          const list = group.items || group.ids || [];
+          const ids =
+            group.id === "appearance"
+              ? [...new Set([...list, "show", "startAtLogin"])]
+              : list;
+          const rows = ids.map((id) => byId[id]).filter(Boolean);
           return rows.length ? groupCard(h, group.title, rows) : null;
         })
         .filter(Boolean),

@@ -176,3 +176,61 @@ test("greetingPreview reflects callName, tone, and answerLength variations", () 
     assert.ok(msg.includes("Sam"));
   }
 });
+
+test("groupMain renders search bar and all 4 grouped cards including show/startAtLogin", () => {
+  const core = require("../app/settings-extras");
+  const prevWindow = global.window;
+  const prevDocument = global.document;
+  try {
+    global.window = { SachiSettingsCore: core };
+    global.document = { documentElement: { dataset: {} } };
+    const uiPath = require.resolve("../app/settings-extras-ui");
+    delete require.cache[uiPath];
+    require(uiPath);
+
+    const h = (tag, props, ...children) => ({
+      tag,
+      props: props || {},
+      children,
+    });
+    const section = (id, title, detail) => ({ kind: "section", id, title, detail });
+    const base = {
+      ai: section("ai", "Your AI", ""),
+      voice: section("voice", "Voice", ""),
+      ask: section("ask", "Ask before", ""),
+      access: section("access", "Access", ""),
+      shortcut: section("shortcut", "Shortcut", ""),
+      show: { kind: "row", id: "show" },
+      startAtLogin: { kind: "toggle", id: "startAtLogin" },
+      more: section("more", "More", ""),
+    };
+    const api = {
+      prefs: { theme: "system", fontSize: "default", version: "0.9.16" },
+      section,
+      h,
+      words: (t, d) => ({ t, d }),
+      go: () => {},
+    };
+    const out = global.window.SachiSettingsExtras.groupMain(base, api);
+    assert.equal(out[0].tag, "div.sachi-search-wrap");
+    assert.equal(out[1].tag, "div.sachi-search-results");
+    const groups = out.filter((n) => n.tag === "section.sachi-group");
+    assert.equal(groups.length, 4);
+    assert.deepEqual(
+      groups.map((g) => g.children[0].children[0]),
+      ["Assistant", "Behavior & Safety", "Appearance & App", "System & Data"],
+    );
+    const renderedIds = groups.flatMap((g) =>
+      g.children.slice(1).map((r) => r.id),
+    );
+    assert.equal(renderedIds.length, 15);
+    assert.ok(renderedIds.includes("show"));
+    assert.ok(renderedIds.includes("startAtLogin"));
+    for (const entry of SETTINGS_INDEX) {
+      assert.ok(renderedIds.includes(entry.id), `Missing ${entry.id}`);
+    }
+  } finally {
+    global.window = prevWindow;
+    global.document = prevDocument;
+  }
+});
