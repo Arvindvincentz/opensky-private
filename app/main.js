@@ -1036,9 +1036,9 @@ handle("tts", async (text, voice) => {
     return { ok: false, error: error?.message || "Kokoro TTS failed." };
   }
 });
-// Warm-load Kokoro-82M shortly after startup so first reply speaks without cold-start delay.
+// Warm-load Kokoro-82M shortly after startup only when selected as TTS engine.
 setTimeout(() => {
-  if (config?.readAloud && (config.ttsEngine || "kokoro") === "kokoro")
+  if (config?.readAloud && config.ttsEngine === "kokoro")
     kokoroTts.ensureLoaded().catch(() => {});
 }, 1500).unref?.();
 handle("setup", async (action, value) => {

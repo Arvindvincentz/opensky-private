@@ -27,6 +27,7 @@ test("extraPrefs provides safe defaults for empty or invalid config", () => {
   assert.equal(prefs.quietHoursEnd, "07:00");
   assert.equal(prefs.controlSpeed, "normal");
   assert.equal(prefs.readAloud, false);
+  assert.equal(prefs.ttsEngine, "system");
   assert.equal(prefs.quietHoursEnabled, false);
   assert.equal(prefs.diagnostics, false);
 });

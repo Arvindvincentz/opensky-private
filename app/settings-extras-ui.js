@@ -78,7 +78,7 @@
       section(
         "voiceExtras",
         "Voice extras",
-        `${prefs.readAloud ? "Read aloud · " : ""}${(prefs.ttsEngine || "kokoro") === "kokoro" ? prefs.ttsVoice || "af_heart" : "System"}`,
+        `${prefs.readAloud ? "Read aloud · " : ""}${(prefs.ttsEngine || "system") === "kokoro" ? prefs.ttsVoice || "af_heart" : "System"}`,
       ),
       section(
         "quiet",
@@ -255,28 +255,29 @@
           ),
           row(
             "TTS engine",
-            "Local neural voice or system fallback",
+            "System (instant) or Kokoro 82M (offline neural)",
             segments(
               "TTS engine",
               [
+                ["system", "System (instant)"],
                 ["kokoro", "Kokoro 82M"],
-                ["system", "System"],
               ],
-              prefs.ttsEngine || "kokoro",
+              prefs.ttsEngine || "system",
               attempt((v) => set("ttsEngine", v)),
             ),
           ),
-          (prefs.ttsEngine || "kokoro") === "kokoro" &&
-            choices(
-              "Kokoro voice",
-              voiceOptions,
-              prefs.ttsVoice || "af_heart",
-              attempt((v) => {
-                // Play immediately and save in parallel so switching feels snappy.
-                playSample(v);
-                return set("ttsVoice", v);
-              }),
-            ),
+          (prefs.ttsEngine || "system") === "kokoro"
+            ? choices(
+                "Kokoro voice",
+                voiceOptions,
+                prefs.ttsVoice || "af_heart",
+                attempt((v) => {
+                  // Play immediately and save in parallel so switching feels snappy.
+                  playSample(v);
+                  return set("ttsVoice", v);
+                }),
+              )
+            : tip("Instant system voice (0–50 ms, zero extra memory). Switch to Kokoro 82M for 28 offline neural voices."),
           status,
         ];
       },
@@ -502,7 +503,7 @@
   function streamSpeak(partialText, prefs) {
     if (
       !prefs?.readAloud ||
-      (prefs.ttsEngine || "kokoro") !== "kokoro" ||
+      (prefs.ttsEngine || "system") !== "kokoro" ||
       typeof sky === "undefined"
     )
       return;
@@ -540,7 +541,7 @@
       streamSpokenPrefix &&
       streamVoice === voice &&
       clean.startsWith(streamSpokenPrefix) &&
-      (prefs.ttsEngine || "kokoro") === "kokoro" &&
+      (prefs.ttsEngine || "system") === "kokoro" &&
       typeof sky !== "undefined"
     ) {
       const tail = clean.slice(streamSpokenPrefix.length).trim();
@@ -560,7 +561,7 @@
     window.speechSynthesis?.cancel?.();
 
     let error = "";
-    if ((prefs.ttsEngine || "kokoro") === "kokoro" && typeof sky !== "undefined") {
+    if ((prefs.ttsEngine || "system") === "kokoro" && typeof sky !== "undefined") {
       try {
         const chunks = splitSentences(clean);
         let nextPromise = fetchTtsChunk(chunks[0], voice, seq);

@@ -92,7 +92,7 @@ function extraPrefs(config = {}) {
     readAloud: !!config.readAloud,
     ttsEngine: TTS_ENGINES.includes(config.ttsEngine)
       ? config.ttsEngine
-      : "kokoro",
+      : "system",
     ttsVoice: TTS_VOICES.includes(config.ttsVoice)
       ? config.ttsVoice
       : "af_heart",
