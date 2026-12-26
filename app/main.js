@@ -61,6 +61,7 @@ const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
+const { extraPrefs } = require("./settings-extras");
 const {
   ready,
   whisperReady,
@@ -953,6 +954,7 @@ function settings() {
     hypr: !!driver.hypr,
     gnome: !!driver.gnome,
     permissions: permissionState(),
+    ...extraPrefs(config),
   };
 }
 function hearsDirectly() {

@@ -234,6 +234,16 @@ const pages = {
       section("more", tr("More"), "", {
         value: tr("Version {version}", { version: prefs.version }),
       }),
+      ...(window.SachiSettingsExtras
+        ? window.SachiSettingsExtras.mainRows({
+            prefs,
+            tr,
+            section,
+            h,
+            words,
+            go,
+          })
+        : []),
     ];
   },
   ai() {
@@ -728,6 +738,27 @@ const titles = {
   instructions: ["Instructions", "more"],
   updates: ["Updates", "more"],
 };
+if (window.SachiSettingsExtras) {
+  Object.assign(titles, window.SachiSettingsExtras.titles);
+  Object.assign(
+    pages,
+    window.SachiSettingsExtras.buildPages({
+      get prefs() {
+        return prefs;
+      },
+      tr,
+      row,
+      segments,
+      toggles,
+      choices,
+      tip,
+      btn,
+      h,
+      set,
+      attempt,
+    }),
+  );
+}
 
 let recording;
 function stopRecording(action = "cancel") {
@@ -913,6 +944,7 @@ function settingsBack() {
 // is being typed and the focused control.
 function applyPrefs(next) {
   prefs = next;
+  window.SachiSettingsExtras?.applyAppearance(prefs);
   input.lang = prefs.language === "auto" ? "" : prefs.language;
   refresh();
   if (
