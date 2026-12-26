@@ -249,9 +249,19 @@ test("terminalInstructions reflects terminalAccess enabled and disabled states",
   const enabled = terminalInstructions({ terminalAccess: true });
   assert.match(enabled, /enabled/i);
   assert.match(enabled, /Do NOT claim you lack terminal access/i);
+  assert.match(enabled, /Terminal-first/i);
+  assert.match(enabled, /Prefer `\[\[TERMINAL: <command>\]\]` FIRST/i);
+  assert.match(enabled, /GUI clicks\/screenshots \*\*only\*\*/i);
+  assert.match(enabled, /exactly one/i);
   assert.match(enabled, /\[\[TERMINAL: <command>\]\]/);
   assert.match(enabled, /PowerShell/);
   assert.match(enabled, /\/bin\/sh/);
+  assert.match(enabled, /Get-ChildItem/);
+  assert.match(enabled, /Get-Content/);
+  assert.match(enabled, /Start-Process/);
+  assert.match(enabled, /Get-Process/);
+  assert.match(enabled, /git status/);
+  assert.match(enabled, /node -v/);
   assert.match(enabled, /readonly/);
   assert.match(enabled, /confirm/);
   assert.match(enabled, /blocked/);
@@ -279,6 +289,13 @@ test("extractTerminalMarker parses valid markers and rejects invalid inputs", ()
   assert.deepEqual(extractTerminalMarker("[[TERMINAL: echo [ok] && pwd]]"), {
     command: "echo [ok] && pwd",
   });
+  assert.deepEqual(extractTerminalMarker("`[[TERMINAL: git status]]`"), {
+    command: "git status",
+  });
+  assert.deepEqual(
+    extractTerminalMarker("```\n[[TERMINAL: git status]]\n```"),
+    { command: "git status" },
+  );
   assert.equal(extractTerminalMarker("[[TERMINAL: ]]"), null);
   assert.equal(extractTerminalMarker("[[TERMINAL:]]"), null);
   assert.equal(extractTerminalMarker("[[TERMINAL: echo a\necho b]]"), null);

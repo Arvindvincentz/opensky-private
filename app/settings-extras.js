@@ -210,7 +210,10 @@ function terminalInstructions(config = {}) {
   if (config && config.terminalAccess) {
     return [
       "Terminal access is **enabled** on this computer. Do NOT claim you lack terminal access.",
-      "To run a shell command (PowerShell on Windows, `/bin/sh` on macOS/Linux), reply with a single line: `[[TERMINAL: <command>]]`",
+      "**Terminal-first rule:** Prefer `[[TERMINAL: <command>]]` FIRST over GUI clicks or screenshots whenever a task involves files, folders, searching, git, npm/node/python, running scripts, checking processes/system info, opening apps/URLs (`Start-Process`), or reading/editing text.",
+      "Use GUI clicks/screenshots **only** when a visual app or UI truly has no reliable command-line shortcut (e.g. interacting inside a webpage, visual inspection, or chat buttons).",
+      "Reply with **exactly one** clean, verified single-line command — PowerShell on Windows or `/bin/sh` on macOS/Linux — formatted as: `[[TERMINAL: <command>]]`",
+      "Quick PowerShell examples: `Get-ChildItem`, `Get-Content`, `Start-Process`, `Get-Process`, `git status`, `node -v`.",
       "Safety policy: `readonly` inspection commands run directly, `confirm` commands ask the user for approval first, and `blocked` destructive commands are always refused.",
     ].join("\n");
   }
