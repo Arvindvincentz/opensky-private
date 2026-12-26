@@ -111,7 +111,10 @@ function personalizationPrompt(config = {}) {
     config.answerLength === "detailed";
   if (!hasAny) return "";
   const lines = ["Personalization:"];
-  if (callName) lines.push(`- Call the user '${callName}'.`);
+  if (callName)
+    lines.push(
+      `- The user's name is "${callName}". Address the user as "${callName}", and if asked what their name is, answer "${callName}".`,
+    );
   if (config.tone === "casual")
     lines.push("- Tone: casual and friendly.");
   else if (config.tone === "formal") lines.push("- Tone: polite.");

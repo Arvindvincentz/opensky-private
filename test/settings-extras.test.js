@@ -86,7 +86,7 @@ test("personalizationPrompt builds OpenPhoneUse-style Personalization block", ()
     aboutMe: "Windows\n  developer",
   });
   assert.match(prompt, /^Personalization:/);
-  assert.match(prompt, /- Call the user 'Arvind'\./);
+  assert.match(prompt, /- The user's name is "Arvind"\./);
   assert.match(prompt, /- Tone: casual and friendly\./);
   assert.match(prompt, /- Answer length: short,/);
   assert.match(prompt, /- What the user told you about themselves: Windows developer/);
