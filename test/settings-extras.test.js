@@ -32,6 +32,7 @@ test("extraPrefs provides safe defaults for empty or invalid config", () => {
   assert.equal(prefs.readAloud, false);
   assert.equal(prefs.quietHoursEnabled, false);
   assert.equal(prefs.diagnostics, false);
+  assert.equal(extraPrefs({}).terminalAccess, false);
 });
 
 test("setOption accepts valid OpenPhoneUse-inspired settings and rejects invalid ones", () => {
@@ -49,13 +50,16 @@ test("setOption accepts valid OpenPhoneUse-inspired settings and rejects invalid
   config = setOption(config, "quietHoursEnd", "06:45");
   config = setOption(config, "retentionDays", 90);
   config = setOption(config, "diagnostics", true);
+  config = setOption(config, "terminalAccess", true);
 
+  assert.equal(config.terminalAccess, true);
   assert.equal(config.theme, "light");
   assert.equal(controlSpeedScale(config), 0.7);
   assert.equal(fontScale(config), 1.15);
   assert.throws(() => setOption(config, "theme", "invalid"));
   assert.throws(() => setOption(config, "quietHoursStart", "99:99"));
   assert.throws(() => setOption(config, "dictationWaitSeconds", 42));
+  assert.throws(() => setOption(config, "terminalAccess", "yes"));
 });
 
 test("isInQuietHours handles overnight and same-day ranges accurately", () => {
@@ -110,6 +114,7 @@ test("searchSettings finds entries by title and keywords", () => {
   assert.equal(searchSettings("tts")[0].id, "voiceExtras");
   assert.equal(searchSettings("dnd")[0].id, "quiet");
   assert.equal(searchSettings("backup")[0].id, "privacy");
+  assert.equal(searchSettings("terminal")[0].id, "terminalAccess");
   assert.deepEqual(searchSettings("   "), []);
 });
 
@@ -145,6 +150,9 @@ test("SETTINGS_GROUPS covers every SETTINGS_INDEX id exactly once", () => {
   assert.deepEqual(
     SETTINGS_GROUPS.map((g) => g.id),
     ["assistant", "behavior", "appearance", "system"],
+  );
+  assert.ok(
+    SETTINGS_GROUPS.find((g) => g.id === "behavior").items.includes("terminalAccess"),
   );
 });
 
@@ -223,7 +231,7 @@ test("groupMain renders search bar and all 4 grouped cards including show/startA
     const renderedIds = groups.flatMap((g) =>
       g.children.slice(1).map((r) => r.id),
     );
-    assert.equal(renderedIds.length, 15);
+    assert.equal(renderedIds.length, 16);
     assert.ok(renderedIds.includes("show"));
     assert.ok(renderedIds.includes("startAtLogin"));
     for (const entry of SETTINGS_INDEX) {

@@ -30,7 +30,7 @@
 
   const FALLBACK_SETTINGS_GROUPS = [
     { title: "Assistant", ids: ["ai", "voice", "voiceExtras", "personal"] },
-    { title: "Behavior & Safety", ids: ["ask", "controlSpeed", "quiet", "access"] },
+    { title: "Behavior & Safety", ids: ["ask", "controlSpeed", "quiet", "access", "terminalAccess"] },
     { title: "Appearance & App", ids: ["display", "shortcut", "show", "startAtLogin"] },
     { title: "System & Data", ids: ["privacy", "diagnostics", "more"] },
   ];
@@ -172,6 +172,7 @@
         "Diagnostics & About",
         prefs.diagnostics ? "On" : `Version ${prefs.version}`,
       ),
+      terminalAccess: section("terminalAccess", "Terminal access", prefs.terminalAccess ? "On" : "Off"),
     };
   }
 
@@ -231,6 +232,7 @@
     quiet: ["Quiet hours", "main"],
     privacy: ["Privacy and data", "main"],
     diagnostics: ["Diagnostics & About", "main"],
+    terminalAccess: ["Terminal access", "main"],
   };
 
   function buildPages(api) {
@@ -535,6 +537,20 @@
             optimisticToggle(attempt, "diagnostics", set),
           ),
           tip("License: MIT · Based on Opensky with OpenPhoneUse-inspired settings."),
+        ];
+      },
+      terminalAccess() {
+        const prefs = api.prefs;
+        return [
+          toggles(
+            "Terminal access",
+            "Let Sachi dive run shell commands on this computer",
+            !!prefs.terminalAccess,
+            optimisticToggle(attempt, "terminalAccess", set),
+          ),
+          tip(
+            "Prefix commands with run , term , or terminal . Safety tiers: readonly inspection commands run directly, confirm commands always ask first, and blocked destructive commands are never allowed.",
+          ),
         ];
       },
     };

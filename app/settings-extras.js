@@ -30,6 +30,7 @@ const extraOptions = {
   quietHoursEnd: isHHMM,
   retentionDays: (v) => RETENTION_OPTIONS.includes(v),
   diagnostics: isBool,
+  terminalAccess: isBool,
 };
 
 function extraPrefs(config = {}) {
@@ -60,6 +61,7 @@ function extraPrefs(config = {}) {
       ? config.retentionDays
       : 0,
     diagnostics: !!config.diagnostics,
+    terminalAccess: !!config.terminalAccess,
   };
 }
 
@@ -162,7 +164,7 @@ function greetingPreview(config = {}) {
 
 const SETTINGS_GROUPS = [
   { id: "assistant", title: "Assistant", items: ["ai", "voice", "voiceExtras", "personal"] },
-  { id: "behavior", title: "Behavior & Safety", items: ["ask", "controlSpeed", "quiet", "access"] },
+  { id: "behavior", title: "Behavior & Safety", items: ["ask", "controlSpeed", "quiet", "access", "terminalAccess"] },
   { id: "appearance", title: "Appearance & App", items: ["display", "shortcut"] },
   { id: "system", title: "System & Data", items: ["privacy", "diagnostics", "more"] },
 ];
@@ -181,6 +183,7 @@ const SETTINGS_INDEX = [
   { id: "shortcut", title: "Shortcut", keywords: ["hotkey", "keybind", "keys"] },
   { id: "diagnostics", title: "Diagnostics & About", keywords: ["debug", "log", "version", "license", "about"] },
   { id: "more", title: "More", keywords: ["commands", "instructions", "updates", "version"] },
+  { id: "terminalAccess", title: "Terminal access", keywords: ["shell", "terminal", "command", "powershell", "cmd", "bash", "run"] },
 ];
 
 const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");

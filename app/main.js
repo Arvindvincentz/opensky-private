@@ -40,6 +40,7 @@ if (needsX11Relaunch(process.env, process.argv, process.platform))
   return relaunchX11(app);
 
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { execFile } = require("node:child_process");
@@ -134,6 +135,11 @@ const {
   browserProposal,
   browserMessage,
 } = require("./browser-commands");
+const {
+  parseTerminalCommand,
+  classifyCommand,
+  runTerminal,
+} = require("./terminal");
 const browser = createBrowser();
 const { Guard, needsReview, needsFocus } = require("./controls/guard");
 const { bindScreen, jpeg, compositorDetail } = require("./controls/detail");
@@ -1918,9 +1924,12 @@ async function followedStep(action, { hand, atApp }) {
   }
   return false;
 }
+let terminalAbort = null;
 function cancel({ keepWarm = true } = {}) {
   clearThinkingBar();
   browser.cancel();
+  terminalAbort?.abort();
+  terminalAbort = null;
   // Words can interrupt before we know the whole command.
   guard.reset(numbers.active, { keepWarm });
   disarm();
@@ -3940,6 +3949,82 @@ async function computerCommand(task) {
     }
   }
 }
+async function runTerminalCommand(term) {
+  if (reviewing()) return;
+  request = undefined;
+  if (!config.terminalAccess) {
+    return end(
+      "reply",
+      "Terminal access is off. Enable it in Settings → Behavior & Safety → Terminal access.",
+    );
+  }
+  const check = classifyCommand(term.command);
+  if (check.tier === "blocked") {
+    return end(
+      "reply",
+      `Blocked: ${check.reason || "Command not allowed."}`,
+    );
+  }
+  stop();
+  const controller = new AbortController();
+  terminalAbort = controller;
+  const { signal } = controller;
+  const token = epoch;
+  busy = true;
+  ui("busy", true);
+  watchEscape();
+  try {
+    if (check.tier === "confirm") {
+      const globalKeys = driver.approvalKeys
+        ? await driver.approvalKeys(signal).catch(() => false)
+        : !driver.gnome;
+      if (token !== epoch || signal.aborted) return;
+      const accepted = await approve(
+        {
+          step: { action: "run", text: term.command },
+          kind: "run",
+          words: term.command,
+          signal,
+        },
+        tr,
+        {
+          locale,
+          display: primary(),
+          anchor: layout.anchor(),
+          globalKeys,
+          onStop: () => stop(),
+          onVisible: (visible) => {
+            ui("review", visible);
+            visibility.review(visible);
+          },
+        },
+      );
+      if (token !== epoch || signal.aborted) return;
+      if (accepted !== true) return finish(tr("Cancelled"), "note");
+    }
+    const result = await runTerminal(term.command, {
+      enabled: true,
+      cwd: os.homedir(),
+      signal,
+    });
+    if (token !== epoch || signal.aborted || result?.aborted) return;
+    if (result?.timedOut) {
+      const out = (result.output || "").trim();
+      return finish(out ? `Timed out.\n${out}` : "Timed out.", "reply");
+    }
+    const out = (result?.output || "").trim() || "(no output)";
+    const msg =
+      result?.exitCode && result.exitCode !== 0
+        ? `Exit ${result.exitCode}\n${out}`
+        : out;
+    finish(msg, "reply");
+  } catch (error) {
+    if (token !== epoch || signal.aborted) return;
+    finish(error?.message || "Command failed.", "reply");
+  } finally {
+    if (terminalAbort === controller) terminalAbort = null;
+  }
+}
 ipcMain.on("command", (event, input, editor) => {
   if (!fromBar(event) || typeof input !== "string") return;
   if (!input.trim()) return;
@@ -3956,6 +4041,8 @@ ipcMain.on("command", (event, input, editor) => {
     }
     return runBrowser(command);
   }
+  const term = !isWorkflow(input) && parseTerminalCommand(input);
+  if (term) return runTerminalCommand(term);
   rememberRequest(input);
   return run(input, request.number);
 });
