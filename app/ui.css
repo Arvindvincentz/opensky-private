@@ -150,6 +150,7 @@ button svg {
     var(--color-sky) 60%,
     var(--color-indigo)
   );
+  color: var(--color-daylight);
 }
 .rnd.stop {
   background: var(--color-primary);
