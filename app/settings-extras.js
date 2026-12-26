@@ -10,6 +10,16 @@ const CONTROL_SPEEDS = ["fast", "normal", "slow"];
 const CONTROL_SPEED_SCALES = { fast: 0.7, normal: 1.0, slow: 1.4 };
 const DICTATION_WAIT_OPTIONS = [3, 5, 8, 12, 15];
 const RETENTION_OPTIONS = [0, 30, 90, 365];
+const TTS_ENGINES = ["kokoro", "system"];
+const TTS_VOICES = [
+  "af_heart",
+  "af_bella",
+  "af_sky",
+  "am_adam",
+  "am_michael",
+  "bf_emma",
+  "bm_george",
+];
 const HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 const isBool = (v) => typeof v === "boolean";
@@ -25,6 +35,8 @@ const extraOptions = {
   controlSpeed: (v) => CONTROL_SPEEDS.includes(v),
   dictationWaitSeconds: (v) => DICTATION_WAIT_OPTIONS.includes(v),
   readAloud: isBool,
+  ttsEngine: (v) => TTS_ENGINES.includes(v),
+  ttsVoice: (v) => TTS_VOICES.includes(v),
   quietHoursEnabled: isBool,
   quietHoursStart: isHHMM,
   quietHoursEnd: isHHMM,
@@ -51,6 +63,12 @@ function extraPrefs(config = {}) {
       ? config.dictationWaitSeconds
       : 5,
     readAloud: !!config.readAloud,
+    ttsEngine: TTS_ENGINES.includes(config.ttsEngine)
+      ? config.ttsEngine
+      : "kokoro",
+    ttsVoice: TTS_VOICES.includes(config.ttsVoice)
+      ? config.ttsVoice
+      : "af_heart",
     quietHoursEnabled: !!config.quietHoursEnabled,
     quietHoursStart: isHHMM(config.quietHoursStart)
       ? config.quietHoursStart
@@ -173,6 +191,8 @@ const api = {
   CONTROL_SPEED_SCALES,
   DICTATION_WAIT_OPTIONS,
   RETENTION_OPTIONS,
+  TTS_ENGINES,
+  TTS_VOICES,
   SETTINGS_INDEX,
   extraOptions,
   extraPrefs,

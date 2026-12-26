@@ -41,6 +41,8 @@ test("setOption accepts valid OpenPhoneUse-inspired settings and rejects invalid
   config = setOption(config, "controlSpeed", "fast");
   config = setOption(config, "dictationWaitSeconds", 8);
   config = setOption(config, "readAloud", true);
+  config = setOption(config, "ttsEngine", "kokoro");
+  config = setOption(config, "ttsVoice", "am_adam");
   config = setOption(config, "quietHoursEnabled", true);
   config = setOption(config, "quietHoursStart", "22:30");
   config = setOption(config, "quietHoursEnd", "06:45");

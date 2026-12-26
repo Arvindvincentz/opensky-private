@@ -221,7 +221,65 @@
       },
       voiceExtras() {
         const prefs = api.prefs;
+        const status = h("p.tip", { hidden: true });
+        const voiceOptions = [
+          { value: "af_heart", title: "Heart", detail: "US Female" },
+          { value: "af_bella", title: "Bella", detail: "US Female" },
+          { value: "af_sky", title: "Sky", detail: "US Female" },
+          { value: "am_adam", title: "Adam", detail: "US Male" },
+          { value: "am_michael", title: "Michael", detail: "US Male" },
+          { value: "bf_emma", title: "Emma", detail: "UK Female" },
+          { value: "bm_george", title: "George", detail: "UK Male" },
+        ];
+        const previewBtn = btn("sec", "Preview voice", async () => {
+          previewBtn.disabled = true;
+          status.hidden = false;
+          status.textContent =
+            (prefs.ttsEngine || "kokoro") === "kokoro"
+              ? "Loading Kokoro-82M voice…"
+              : "Playing system voice…";
+          try {
+            const sample = `Hi${prefs.callName ? " " + prefs.callName : ""}, this is Sachi dive speaking.`;
+            const mode = await speak(sample, { ...prefs, readAloud: true });
+            status.textContent =
+              mode === "kokoro"
+                ? "Played with Kokoro-82M."
+                : "Played with system voice.";
+          } catch (err) {
+            status.textContent = err?.message || "Preview failed.";
+          } finally {
+            previewBtn.disabled = false;
+          }
+        });
         return [
+          toggles(
+            "Read answers aloud",
+            "Speak replies when a task finishes",
+            !!prefs.readAloud,
+            attempt((v) => set("readAloud", v)),
+          ),
+          row(
+            "TTS engine",
+            "Local neural voice or system fallback",
+            segments(
+              "TTS engine",
+              [
+                ["kokoro", "Kokoro 82M"],
+                ["system", "System"],
+              ],
+              prefs.ttsEngine || "kokoro",
+              attempt((v) => set("ttsEngine", v)),
+            ),
+          ),
+          (prefs.ttsEngine || "kokoro") === "kokoro" &&
+            choices(
+              "Kokoro voice",
+              voiceOptions,
+              prefs.ttsVoice || "af_heart",
+              attempt((v) => set("ttsVoice", v)),
+            ),
+          previewBtn,
+          status,
           choices(
             "Dictation wait time",
             [3, 5, 8, 12, 15].map((sec) => ({
@@ -231,12 +289,6 @@
             })),
             String(prefs.dictationWaitSeconds || 5),
             attempt((v) => set("dictationWaitSeconds", Number(v))),
-          ),
-          toggles(
-            "Read answers aloud",
-            "Speak replies when a task finishes",
-            !!prefs.readAloud,
-            attempt((v) => set("readAloud", v)),
           ),
         ];
       },
@@ -307,15 +359,37 @@
     };
   }
 
-  function speak(text, prefs) {
-    if (!prefs?.readAloud || !text || typeof window.speechSynthesis === "undefined")
-      return;
+  let activeAudio = null;
+  function speakSystem(text, prefs) {
+    if (typeof window.speechSynthesis === "undefined") return "none";
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(String(text));
       if (prefs.language && prefs.language !== "auto") utter.lang = prefs.language;
       window.speechSynthesis.speak(utter);
-    } catch {}
+      return "system";
+    } catch {
+      return "none";
+    }
+  }
+  async function speak(text, prefs) {
+    if (!prefs?.readAloud || !text) return "none";
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio = null;
+    }
+    if ((prefs.ttsEngine || "kokoro") === "kokoro" && typeof sky !== "undefined") {
+      try {
+        const res = await sky.invoke("tts", String(text), prefs.ttsVoice || "af_heart");
+        if (res?.ok && res.wavBase64) {
+          const audio = new Audio(`data:${res.mimeType || "audio/wav"};base64,${res.wavBase64}`);
+          activeAudio = audio;
+          await audio.play();
+          return "kokoro";
+        }
+      } catch {}
+    }
+    return speakSystem(text, prefs);
   }
 
   window.SachiSettingsExtras = {

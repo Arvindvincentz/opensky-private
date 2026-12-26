@@ -62,6 +62,8 @@ const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
 const { extraPrefs, personalizationPrompt, controlSpeedScale, isInQuietHours } = require("./settings-extras");
+const { LocalKokoroTTS } = require("./tts");
+const kokoroTts = new LocalKokoroTTS();
 const {
   ready,
   whisperReady,
@@ -1026,6 +1028,14 @@ function remember(step) {
   write(["practice", "ready"].includes(step) ? onboard(next) : next);
   presence?.refresh();
 }
+handle("tts", async (text, voice) => {
+  try {
+    const result = await kokoroTts.synthesize(text, voice);
+    return { ok: true, ...result };
+  } catch (error) {
+    return { ok: false, error: error?.message || "Kokoro TTS failed." };
+  }
+});
 handle("setup", async (action, value) => {
   if (action === "begin") return setup.begin();
   if (action === "checkWhisper" && linux && !waylandOnly) return whisperReady();
