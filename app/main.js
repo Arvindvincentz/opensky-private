@@ -190,6 +190,7 @@ setDefaultAutoSelectFamilyAttemptTimeout(1000);
 let locale = "en";
 const tr = (text, values) => translate(locale, text, values);
 let visibility;
+let barCaptureExcluded = false;
 const provider = () =>
   config.provider || availableKey(config, providerEnv) || "chatgpt";
 // The choice may have been saved before this AI stopped getting names.
@@ -2914,7 +2915,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       continue;
     }
     if (a === "copy_region") {
-      if (visibility.park()) await delay(55);
+      if (!barCaptureExcluded && visibility.park()) await delay(55);
       await check();
       const data = await media("crop", s);
       await check();
@@ -3236,7 +3237,7 @@ function connect() {
   // Only when a request is on its way. While somebody is still talking, the
   // bar stays, with Stop in reach.
   function prepare() {
-    if (!reviewing() && visibility.park()) {
+    if (!reviewing() && !barCaptureExcluded && visibility.park()) {
       presence?.setToolTip(voice ? listeningTip() : tr("Opensky · Working"));
       // A button's name shows below it, in a window of its own. Hyprland fades
       // that out for 0.15 seconds after the bar is gone.
@@ -4362,7 +4363,13 @@ else
       unseen = new Unseen({ win: overlay, needed, showing: () => pointing });
     }
     bar = windowFor("bar", compact);
-    if (process.platform === "win32") bar.setContentProtection?.(true);
+    if (
+      process.platform === "win32" &&
+      typeof bar.setContentProtection === "function"
+    ) {
+      bar.setContentProtection(true);
+      barCaptureExcluded = true;
+    }
     if (windows) trueFocus(bar, () => driver.active());
     toBar = mail(bar.webContents);
     visibility = new Visibility(bar, driver, driver.leaving && barLeaves);
