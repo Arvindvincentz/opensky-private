@@ -3296,8 +3296,8 @@ function connect() {
     localVoice: mode === "chatgpt" && !!config.localVoice,
     language: languageCode(config.language),
     preferences: [
-      personalizationPrompt(config),
       languageInstructions(config.language),
+      personalizationPrompt(config),
       config.preferences,
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
