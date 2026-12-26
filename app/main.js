@@ -1945,7 +1945,7 @@ function stop(message = "") {
   voice = busy = holding = false;
   visibility?.cancelFocus?.();
   visibility?.restore(false);
-  presence?.setToolTip("Opensky");
+  presence?.setToolTip("Sachi dive");
   globalShortcut.unregister("Escape");
   ui("reset");
   if (blocked) {
@@ -1996,7 +1996,7 @@ function finish(message, kind = "done") {
   guard.reset(numbers.active, { keepWarm: true });
   restPointer();
   visibility?.restore();
-  presence?.setToolTip(voice ? listeningTip() : "Opensky");
+  presence?.setToolTip(voice ? listeningTip() : "Sachi dive");
   disarm();
   voiceHandoff = undefined;
   placed = undefined;
