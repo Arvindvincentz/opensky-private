@@ -78,7 +78,7 @@
       section(
         "voiceExtras",
         "Voice extras",
-        `${prefs.dictationWaitSeconds || 5}s${prefs.readAloud ? " · Read aloud" : ""}`,
+        `${prefs.readAloud ? "Read aloud · " : ""}${(prefs.ttsEngine || "kokoro") === "kokoro" ? prefs.ttsVoice || "af_heart" : "System"}`,
       ),
       section(
         "quiet",
@@ -278,16 +278,6 @@
               }),
             ),
           status,
-          choices(
-            "Dictation wait time",
-            [3, 5, 8, 12, 15].map((sec) => ({
-              value: String(sec),
-              title: fmt("{seconds} seconds", { seconds: sec }),
-              detail: "Wait before stopping after silence",
-            })),
-            String(prefs.dictationWaitSeconds || 5),
-            attempt((v) => set("dictationWaitSeconds", Number(v))),
-          ),
         ];
       },
       quiet() {
