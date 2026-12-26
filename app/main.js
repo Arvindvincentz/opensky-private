@@ -737,7 +737,11 @@ async function navigate(command) {
   try {
     await followScreen();
     if (token !== epoch) throw Error("Cancelled");
-    if (command === "show" || Number.isInteger(command)) visibility.park();
+    if (
+      (command === "show" && !barCaptureExcluded) ||
+      Number.isInteger(command)
+    )
+      visibility.park();
     return tr(await numbers.run(command));
   } finally {
     if (numberedEpoch === token) numberedEpoch = undefined;
@@ -4368,7 +4372,9 @@ else
       typeof bar.setContentProtection === "function"
     ) {
       bar.setContentProtection(true);
-      barCaptureExcluded = true;
+      const excluded = Boolean(driver.leftOut?.(bar.getNativeWindowHandle()));
+      if (!excluded) bar.setContentProtection(false);
+      barCaptureExcluded = excluded;
     }
     if (windows) trueFocus(bar, () => driver.active());
     toBar = mail(bar.webContents);
