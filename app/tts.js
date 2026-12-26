@@ -67,6 +67,7 @@ class LocalKokoroTTS {
     const sampleRate = audio.sampling_rate || 24000;
     const wav = encodeWav(samples, sampleRate);
     return {
+      wavBytes: new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength),
       wavBase64: wav.toString("base64"),
       mimeType: "audio/wav",
       voice: picked,

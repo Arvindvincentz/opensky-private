@@ -353,11 +353,20 @@
   let lastTtsStatus = "";
   const audioCache = new Map();
 
-  function base64ToBlobUrl(wavBase64, mimeType = "audio/wav") {
-    const binary = atob(wavBase64);
+  // Convert IPC binary buffer (fast path) or base64 fallback into a blob: URL
+  // allowed by bar.html CSP (media-src 'self' blob:).
+  function toBlobUrl(res) {
+    if (res?.wavBytes) {
+      return URL.createObjectURL(
+        new Blob([res.wavBytes], { type: res.mimeType || "audio/wav" }),
+      );
+    }
+    const binary = atob(res.wavBase64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+    return URL.createObjectURL(
+      new Blob([bytes], { type: res.mimeType || "audio/wav" }),
+    );
   }
 
   function stopActiveAudio() {
@@ -405,8 +414,16 @@
     for (const part of raw) {
       const s = part.trim();
       if (!s) continue;
-      if (chunks.length && chunks[chunks.length - 1].length < 28) {
+      if (chunks.length && chunks[chunks.length - 1].length < 20) {
         chunks[chunks.length - 1] += " " + s;
+      } else if (chunks.length === 0 && s.length > 52) {
+        const pause = s.search(/[,;:]\s+/);
+        if (pause >= 16 && pause <= 48) {
+          chunks.push(s.slice(0, pause + 1).trim());
+          chunks.push(s.slice(pause + 1).trim());
+        } else {
+          chunks.push(s);
+        }
       } else {
         chunks.push(s);
       }
@@ -420,7 +437,7 @@
     if (cached) return { ok: true, res: cached };
     const res = await sky.invoke("tts", chunk, voice);
     if (seq !== speakSeq) return { cancelled: true };
-    if (res?.ok && res.wavBase64) {
+    if (res?.ok && (res.wavBytes || res.wavBase64)) {
       if (audioCache.size > 80) audioCache.clear();
       audioCache.set(cacheKey, res);
       return { ok: true, res };
@@ -428,14 +445,120 @@
     return { ok: false, error: res?.error || "Kokoro returned no audio." };
   }
 
+  let streamVoice = "";
+  let streamSpokenPrefix = "";
+  let streamQueue = [];
+  let streamRunning = false;
+  let streamSeq = 0;
+
+  function resetStream() {
+    streamSpokenPrefix = "";
+    streamQueue = [];
+    streamRunning = false;
+  }
+
+  async function pumpStream(prefs, seq) {
+    if (streamRunning) return;
+    streamRunning = true;
+    try {
+      while (streamQueue.length && seq === speakSeq) {
+        const entry = streamQueue.shift();
+        const item = await entry.promise;
+        if (item.cancelled || seq !== speakSeq) break;
+        if (!item.ok) {
+          speakSystem(entry.text, prefs);
+          continue;
+        }
+        const url = toBlobUrl(item.res);
+        const audio = new Audio(url);
+        activeUrl = url;
+        activeAudio = audio;
+        await new Promise((resolve) => {
+          const done = () => {
+            if (activeUrl === url) {
+              URL.revokeObjectURL(url);
+              activeUrl = null;
+            }
+            resolve();
+          };
+          audio.onended = done;
+          audio.onerror = done;
+          audio.play().catch(done);
+        });
+      }
+    } finally {
+      if (seq === speakSeq) streamRunning = false;
+    }
+  }
+
+  function enqueueChunk(chunk, voice, prefs, seq) {
+    const clean = chunk.trim();
+    if (!clean) return;
+    const promise = fetchTtsChunk(clean, voice, seq);
+    streamQueue.push({ text: clean, promise });
+    pumpStream(prefs, seq);
+  }
+
+  function streamSpeak(partialText, prefs) {
+    if (
+      !prefs?.readAloud ||
+      (prefs.ttsEngine || "kokoro") !== "kokoro" ||
+      typeof sky === "undefined"
+    )
+      return;
+    const clean = cleanForSpeech(partialText);
+    if (!clean) return;
+    const voice = prefs.ttsVoice || "af_heart";
+    if (
+      streamVoice !== voice ||
+      !streamSpokenPrefix ||
+      !clean.startsWith(streamSpokenPrefix)
+    ) {
+      if (!clean.startsWith(streamSpokenPrefix)) {
+        streamSeq = ++speakSeq;
+        stopActiveAudio();
+        window.speechSynthesis?.cancel?.();
+        resetStream();
+      }
+      streamVoice = voice;
+    }
+    const rest = clean.slice(streamSpokenPrefix.length);
+    const match = rest.match(/^([\s\S]*?[.!?])\s+/);
+    if (!match) return;
+    const ready = match[1].trim();
+    if (ready.length < 10) return;
+    streamSpokenPrefix += match[0];
+    enqueueChunk(ready, voice, prefs, streamSeq);
+  }
+
   async function speak(text, prefs) {
     const clean = cleanForSpeech(text);
     if (!prefs?.readAloud || !clean) return { mode: "none" };
+
+    const voice = prefs.ttsVoice || "af_heart";
+    if (
+      streamSpokenPrefix &&
+      streamVoice === voice &&
+      clean.startsWith(streamSpokenPrefix) &&
+      (prefs.ttsEngine || "kokoro") === "kokoro" &&
+      typeof sky !== "undefined"
+    ) {
+      const tail = clean.slice(streamSpokenPrefix.length).trim();
+      streamSpokenPrefix = "";
+      if (tail) {
+        for (const chunk of splitSentences(tail)) {
+          enqueueChunk(chunk, voice, prefs, streamSeq);
+        }
+      }
+      return { mode: "kokoro" };
+    }
+
+    resetStream();
     const seq = ++speakSeq;
+    streamSeq = seq;
     stopActiveAudio();
     window.speechSynthesis?.cancel?.();
 
-    const voice = prefs.ttsVoice || "af_heart";
     let error = "";
     if ((prefs.ttsEngine || "kokoro") === "kokoro" && typeof sky !== "undefined") {
       try {
@@ -454,10 +577,7 @@
           if (i + 1 < chunks.length) {
             nextPromise = fetchTtsChunk(chunks[i + 1], voice, seq);
           }
-          const url = base64ToBlobUrl(
-            item.res.wavBase64,
-            item.res.mimeType || "audio/wav",
-          );
+          const url = toBlobUrl(item.res);
           const audio = new Audio(url);
           activeUrl = url;
           activeAudio = audio;
@@ -488,6 +608,7 @@
   window.SachiSettingsExtras = {
     applyAppearance,
     speak,
+    streamSpeak,
     mainRows,
     titles,
     buildPages,
