@@ -846,8 +846,6 @@ sky.on("ui", async (name, data) => {
       mode = "working";
       said = tr("Answering");
       showReply(data);
-      if (data && prefs?.readAloud)
-        window.SachiSettingsExtras?.streamSpeak?.(data, prefs);
       break;
     }
     case "partial":

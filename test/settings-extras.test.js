@@ -27,7 +27,6 @@ test("extraPrefs provides safe defaults for empty or invalid config", () => {
   assert.equal(prefs.quietHoursEnd, "07:00");
   assert.equal(prefs.controlSpeed, "normal");
   assert.equal(prefs.readAloud, false);
-  assert.equal(prefs.ttsEngine, "system");
   assert.equal(prefs.quietHoursEnabled, false);
   assert.equal(prefs.diagnostics, false);
 });
@@ -42,8 +41,6 @@ test("setOption accepts valid OpenPhoneUse-inspired settings and rejects invalid
   config = setOption(config, "controlSpeed", "fast");
   config = setOption(config, "dictationWaitSeconds", 8);
   config = setOption(config, "readAloud", true);
-  config = setOption(config, "ttsEngine", "kokoro");
-  config = setOption(config, "ttsVoice", "am_adam");
   config = setOption(config, "quietHoursEnabled", true);
   config = setOption(config, "quietHoursStart", "22:30");
   config = setOption(config, "quietHoursEnd", "06:45");

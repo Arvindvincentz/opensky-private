@@ -1,6 +1,5 @@
 // Browser-side UI extension for Sachi dive settings (OpenPhoneUse-inspired).
-// Kept standalone (using local display text helper) so app/i18n.js stays untouched
-// for conflict-free upstream merges.
+// Uses window.SachiSettingsCore (app/settings-extras.js) as the single source of truth.
 (() => {
   const core = window.SachiSettingsCore;
   const search = (q) => (core ? core.searchSettings(q) : []);
@@ -78,7 +77,7 @@
       section(
         "voiceExtras",
         "Voice extras",
-        `${prefs.readAloud ? "Read aloud · " : ""}${(prefs.ttsEngine || "system") === "kokoro" ? prefs.ttsVoice || "af_heart" : "System"}`,
+        prefs.readAloud ? "Read aloud · System" : "Off",
       ),
       section(
         "quiet",
@@ -221,64 +220,14 @@
       },
       voiceExtras() {
         const prefs = api.prefs;
-        const status = h("p.tip", { hidden: !lastTtsStatus }, lastTtsStatus);
-        const voiceOptions = (core?.KOKORO_VOICES || []).map((v) => ({
-          value: v.id,
-          title: v.label,
-          detail: v.detail,
-        }));
-        const playSample = async (voice) => {
-          lastTtsStatus = `Loading ${voice} (Kokoro-82M)…`;
-          status.hidden = false;
-          status.textContent = lastTtsStatus;
-          const sample = `Hi${prefs.callName ? " " + prefs.callName : ""}, this is Sachi dive speaking.`;
-          const result = await speak(sample, {
-            ...prefs,
-            readAloud: true,
-            ttsEngine: "kokoro",
-            ttsVoice: voice,
-          });
-          if (result.cancelled) return;
-          lastTtsStatus =
-            result.mode === "kokoro"
-              ? `Active voice: ${voice} (Kokoro-82M)`
-              : `Fallback to system voice${result.error ? ": " + result.error : "."}`;
-          status.hidden = false;
-          status.textContent = lastTtsStatus;
-        };
         return [
           toggles(
             "Read answers aloud",
-            "Speak replies when a task finishes",
+            "Speak replies immediately using your system voice",
             !!prefs.readAloud,
             attempt((v) => set("readAloud", v)),
           ),
-          row(
-            "TTS engine",
-            "System (instant) or Kokoro 82M (offline neural)",
-            segments(
-              "TTS engine",
-              [
-                ["system", "System (instant)"],
-                ["kokoro", "Kokoro 82M"],
-              ],
-              prefs.ttsEngine || "system",
-              attempt((v) => set("ttsEngine", v)),
-            ),
-          ),
-          (prefs.ttsEngine || "system") === "kokoro"
-            ? choices(
-                "Kokoro voice",
-                voiceOptions,
-                prefs.ttsVoice || "af_heart",
-                attempt((v) => {
-                  // Play immediately and save in parallel so switching feels snappy.
-                  playSample(v);
-                  return set("ttsVoice", v);
-                }),
-              )
-            : tip("Instant system voice (0–50 ms, zero extra memory). Switch to Kokoro 82M for 28 offline neural voices."),
-          status,
+          tip("Uses the native OS voice for instant 0–50 ms response with zero extra memory."),
         ];
       },
       quiet() {
@@ -348,62 +297,6 @@
     };
   }
 
-  let activeAudio = null;
-  let activeUrl = null;
-  let speakSeq = 0;
-  let lastTtsStatus = "";
-  const audioCache = new Map();
-
-  // Convert IPC binary buffer (fast path) or base64 fallback into a blob: URL
-  // allowed by bar.html CSP (media-src 'self' blob:).
-  function toBlobUrl(res) {
-    if (res?.wavBytes) {
-      return URL.createObjectURL(
-        new Blob([res.wavBytes], { type: res.mimeType || "audio/wav" }),
-      );
-    }
-    const binary = atob(res.wavBase64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return URL.createObjectURL(
-      new Blob([bytes], { type: res.mimeType || "audio/wav" }),
-    );
-  }
-
-  function stopActiveAudio() {
-    if (activeAudio) {
-      activeAudio.pause();
-      activeAudio.src = "";
-      activeAudio = null;
-    }
-    if (activeUrl) {
-      URL.revokeObjectURL(activeUrl);
-      activeUrl = null;
-    }
-  }
-
-  function cancelSystemSpeech() {
-    if (
-      typeof window.speechSynthesis !== "undefined" &&
-      (window.speechSynthesis.speaking || window.speechSynthesis.pending)
-    ) {
-      window.speechSynthesis.cancel();
-    }
-  }
-
-  function speakSystem(text, prefs) {
-    if (typeof window.speechSynthesis === "undefined") return "none";
-    try {
-      cancelSystemSpeech();
-      const utter = new SpeechSynthesisUtterance(String(text));
-      if (prefs.language && prefs.language !== "auto") utter.lang = prefs.language;
-      window.speechSynthesis.speak(utter);
-      return "system";
-    } catch {
-      return "none";
-    }
-  }
-
   function cleanForSpeech(text) {
     return String(text || "")
       .replace(/```[\s\S]*?```/g, " ")
@@ -416,209 +309,30 @@
       .trim();
   }
 
-  // Split replies into short sentence chunks so the first phrase starts playing
-  // right away while remaining sentences synthesize in the background.
-  function splitSentences(text) {
-    const raw = text.match(/[^.!?\n]+[.!?\n]*/g) || [text];
-    const chunks = [];
-    for (const part of raw) {
-      const s = part.trim();
-      if (!s) continue;
-      if (chunks.length && chunks[chunks.length - 1].length < 20) {
-        chunks[chunks.length - 1] += " " + s;
-      } else if (chunks.length === 0 && s.length > 52) {
-        const pause = s.search(/[,;:]\s+/);
-        if (pause >= 16 && pause <= 48) {
-          chunks.push(s.slice(0, pause + 1).trim());
-          chunks.push(s.slice(pause + 1).trim());
-        } else {
-          chunks.push(s);
-        }
-      } else {
-        chunks.push(s);
-      }
-    }
-    return chunks.length ? chunks : [text];
-  }
-
-  async function fetchTtsChunk(chunk, voice, seq) {
-    const cacheKey = `${voice}\0${chunk}`;
-    const cached = audioCache.get(cacheKey);
-    if (cached) return { ok: true, res: cached };
-    const res = await sky.invoke("tts", chunk, voice);
-    if (seq !== speakSeq) return { cancelled: true };
-    if (res?.ok && (res.wavBytes || res.wavBase64)) {
-      if (audioCache.size > 80) audioCache.clear();
-      audioCache.set(cacheKey, res);
-      return { ok: true, res };
-    }
-    return { ok: false, error: res?.error || "Kokoro returned no audio." };
-  }
-
-  let streamVoice = "";
-  let streamSpokenPrefix = "";
-  let streamQueue = [];
-  let streamRunning = false;
-  let streamSeq = 0;
-
-  function resetStream() {
-    streamSpokenPrefix = "";
-    streamQueue = [];
-    streamRunning = false;
-  }
-
-  async function pumpStream(prefs, seq) {
-    if (streamRunning) return;
-    streamRunning = true;
-    try {
-      while (streamQueue.length && seq === speakSeq) {
-        const entry = streamQueue.shift();
-        const item = await entry.promise;
-        if (item.cancelled || seq !== speakSeq) break;
-        if (!item.ok) {
-          speakSystem(entry.text, prefs);
-          continue;
-        }
-        const url = toBlobUrl(item.res);
-        const audio = new Audio(url);
-        activeUrl = url;
-        activeAudio = audio;
-        await new Promise((resolve) => {
-          const done = () => {
-            if (activeUrl === url) {
-              URL.revokeObjectURL(url);
-              activeUrl = null;
-            }
-            resolve();
-          };
-          audio.onended = done;
-          audio.onerror = done;
-          audio.play().catch(done);
-        });
-      }
-    } finally {
-      if (seq === speakSeq) streamRunning = false;
-    }
-  }
-
-  function enqueueChunk(chunk, voice, prefs, seq) {
-    const clean = chunk.trim();
-    if (!clean) return;
-    const promise = fetchTtsChunk(clean, voice, seq);
-    streamQueue.push({ text: clean, promise });
-    pumpStream(prefs, seq);
-  }
-
-  function streamSpeak(partialText, prefs) {
+  function cancelSystemSpeech() {
     if (
-      !prefs?.readAloud ||
-      (prefs.ttsEngine || "system") !== "kokoro" ||
-      typeof sky === "undefined"
-    )
-      return;
-    const clean = cleanForSpeech(partialText);
-    if (!clean) return;
-    const voice = prefs.ttsVoice || "af_heart";
-    if (
-      streamVoice !== voice ||
-      !streamSpokenPrefix ||
-      !clean.startsWith(streamSpokenPrefix)
+      typeof window.speechSynthesis !== "undefined" &&
+      (window.speechSynthesis.speaking || window.speechSynthesis.pending)
     ) {
-      if (!clean.startsWith(streamSpokenPrefix)) {
-        streamSeq = ++speakSeq;
-        stopActiveAudio();
-        cancelSystemSpeech();
-        resetStream();
-      }
-      streamVoice = voice;
+      window.speechSynthesis.cancel();
     }
-    const rest = clean.slice(streamSpokenPrefix.length);
-    const match = rest.match(/^([\s\S]*?[.!?])\s+/);
-    if (!match) return;
-    const ready = match[1].trim();
-    if (ready.length < 10) return;
-    streamSpokenPrefix += match[0];
-    enqueueChunk(ready, voice, prefs, streamSeq);
   }
 
-  async function speak(text, prefs) {
+  function speak(text, prefs) {
+    if (!prefs?.readAloud || typeof window.speechSynthesis === "undefined") return;
     const clean = cleanForSpeech(text);
-    if (!prefs?.readAloud || !clean) return { mode: "none" };
-
-    const voice = prefs.ttsVoice || "af_heart";
-    if (
-      streamSpokenPrefix &&
-      streamVoice === voice &&
-      clean.startsWith(streamSpokenPrefix) &&
-      (prefs.ttsEngine || "system") === "kokoro" &&
-      typeof sky !== "undefined"
-    ) {
-      const tail = clean.slice(streamSpokenPrefix.length).trim();
-      streamSpokenPrefix = "";
-      if (tail) {
-        for (const chunk of splitSentences(tail)) {
-          enqueueChunk(chunk, voice, prefs, streamSeq);
-        }
-      }
-      return { mode: "kokoro" };
-    }
-
-    resetStream();
-    const seq = ++speakSeq;
-    streamSeq = seq;
-    stopActiveAudio();
-    cancelSystemSpeech();
-
-    let error = "";
-    if ((prefs.ttsEngine || "system") === "kokoro" && typeof sky !== "undefined") {
-      try {
-        const chunks = splitSentences(clean);
-        let nextPromise = fetchTtsChunk(chunks[0], voice, seq);
-        for (let i = 0; i < chunks.length; i++) {
-          const item = await nextPromise;
-          if (item.cancelled || seq !== speakSeq)
-            return { mode: "cancelled", cancelled: true };
-          if (!item.ok) {
-            error = item.error;
-            if (i === 0) break;
-            return { mode: "kokoro", error };
-          }
-          // Prefetch the next sentence while the current one plays.
-          if (i + 1 < chunks.length) {
-            nextPromise = fetchTtsChunk(chunks[i + 1], voice, seq);
-          }
-          const url = toBlobUrl(item.res);
-          const audio = new Audio(url);
-          activeUrl = url;
-          activeAudio = audio;
-          await new Promise((resolve) => {
-            const done = () => {
-              if (activeUrl === url) {
-                URL.revokeObjectURL(url);
-                activeUrl = null;
-              }
-              resolve();
-            };
-            audio.onended = done;
-            audio.onerror = done;
-            audio.play().catch(done);
-          });
-          if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
-        }
-        if (!error) return { mode: "kokoro" };
-      } catch (err) {
-        if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
-        error = err?.message || String(err);
-      }
-    }
-    if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
-    return { mode: speakSystem(clean, prefs), error };
+    if (!clean) return;
+    try {
+      cancelSystemSpeech();
+      const utter = new SpeechSynthesisUtterance(clean);
+      if (prefs.language && prefs.language !== "auto") utter.lang = prefs.language;
+      window.speechSynthesis.speak(utter);
+    } catch {}
   }
 
   window.SachiSettingsExtras = {
     applyAppearance,
     speak,
-    streamSpeak,
     mainRows,
     titles,
     buildPages,

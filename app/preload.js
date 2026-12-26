@@ -23,7 +23,6 @@ contextBridge.exposeInMainWorld("sky", {
     if (
       [
         "voice",
-        "tts",
         "settings",
         "set",
         "connect",

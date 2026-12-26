@@ -62,8 +62,6 @@ const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
 const { extraPrefs, personalizationPrompt, controlSpeedScale, isInQuietHours } = require("./settings-extras");
-const { LocalKokoroTTS } = require("./tts");
-const kokoroTts = new LocalKokoroTTS();
 const {
   ready,
   whisperReady,
@@ -1028,19 +1026,6 @@ function remember(step) {
   write(["practice", "ready"].includes(step) ? onboard(next) : next);
   presence?.refresh();
 }
-handle("tts", async (text, voice) => {
-  try {
-    const result = await kokoroTts.synthesize(text, voice);
-    return { ok: true, ...result };
-  } catch (error) {
-    return { ok: false, error: error?.message || "Kokoro TTS failed." };
-  }
-});
-// Warm-load Kokoro-82M shortly after startup only when selected as TTS engine.
-setTimeout(() => {
-  if (config?.readAloud && config.ttsEngine === "kokoro")
-    kokoroTts.ensureLoaded().catch(() => {});
-}, 1500).unref?.();
 handle("setup", async (action, value) => {
   if (action === "begin") return setup.begin();
   if (action === "checkWhisper" && linux && !waylandOnly) return whisperReady();
@@ -3229,8 +3214,6 @@ function connect() {
   // Only when a request is on its way. While somebody is still talking, the
   // bar stays, with Stop in reach.
   function prepare() {
-    // Keep the floating bar visible while working on Windows instead of hiding it for seconds.
-    if (process.platform === "win32") return;
     if (!reviewing() && visibility.park()) {
       presence?.setToolTip(voice ? listeningTip() : tr("Opensky · Working"));
       // A button's name shows below it, in a window of its own. Hyprland fades

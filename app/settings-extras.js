@@ -10,43 +10,6 @@ const CONTROL_SPEEDS = ["fast", "normal", "slow"];
 const CONTROL_SPEED_SCALES = { fast: 0.7, normal: 1.0, slow: 1.4 };
 const DICTATION_WAIT_OPTIONS = [3, 5, 8, 12, 15];
 const RETENTION_OPTIONS = [0, 30, 90, 365];
-const TTS_ENGINES = ["kokoro", "system"];
-// Single source of truth for all 28 English Kokoro-82M voices bundled with kokoro-js.
-const KOKORO_VOICES = [
-  // US Female
-  { id: "af_heart", label: "Heart", detail: "US Female · Featured" },
-  { id: "af_bella", label: "Bella", detail: "US Female · Warm" },
-  { id: "af_nova", label: "Nova", detail: "US Female · Clear" },
-  { id: "af_sky", label: "Sky", detail: "US Female · Bright" },
-  { id: "af_sarah", label: "Sarah", detail: "US Female · Calm" },
-  { id: "af_nicole", label: "Nicole", detail: "US Female · Soft" },
-  { id: "af_alloy", label: "Alloy", detail: "US Female" },
-  { id: "af_aoede", label: "Aoede", detail: "US Female" },
-  { id: "af_jessica", label: "Jessica", detail: "US Female" },
-  { id: "af_kore", label: "Kore", detail: "US Female" },
-  { id: "af_river", label: "River", detail: "US Female" },
-  // US Male
-  { id: "am_michael", label: "Michael", detail: "US Male · Clear" },
-  { id: "am_fenrir", label: "Fenrir", detail: "US Male · Strong" },
-  { id: "am_puck", label: "Puck", detail: "US Male · Lively" },
-  { id: "am_adam", label: "Adam", detail: "US Male" },
-  { id: "am_echo", label: "Echo", detail: "US Male" },
-  { id: "am_eric", label: "Eric", detail: "US Male" },
-  { id: "am_liam", label: "Liam", detail: "US Male" },
-  { id: "am_onyx", label: "Onyx", detail: "US Male · Deep" },
-  { id: "am_santa", label: "Santa", detail: "US Male" },
-  // UK Female
-  { id: "bf_emma", label: "Emma", detail: "UK Female · Clear" },
-  { id: "bf_isabella", label: "Isabella", detail: "UK Female" },
-  { id: "bf_alice", label: "Alice", detail: "UK Female" },
-  { id: "bf_lily", label: "Lily", detail: "UK Female" },
-  // UK Male
-  { id: "bm_george", label: "George", detail: "UK Male · Clear" },
-  { id: "bm_fable", label: "Fable", detail: "UK Male" },
-  { id: "bm_daniel", label: "Daniel", detail: "UK Male" },
-  { id: "bm_lewis", label: "Lewis", detail: "UK Male" },
-];
-const TTS_VOICES = KOKORO_VOICES.map((v) => v.id);
 const HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 const isBool = (v) => typeof v === "boolean";
@@ -62,8 +25,6 @@ const extraOptions = {
   controlSpeed: (v) => CONTROL_SPEEDS.includes(v),
   dictationWaitSeconds: (v) => DICTATION_WAIT_OPTIONS.includes(v),
   readAloud: isBool,
-  ttsEngine: (v) => TTS_ENGINES.includes(v),
-  ttsVoice: (v) => TTS_VOICES.includes(v),
   quietHoursEnabled: isBool,
   quietHoursStart: isHHMM,
   quietHoursEnd: isHHMM,
@@ -90,12 +51,6 @@ function extraPrefs(config = {}) {
       ? config.dictationWaitSeconds
       : 5,
     readAloud: !!config.readAloud,
-    ttsEngine: TTS_ENGINES.includes(config.ttsEngine)
-      ? config.ttsEngine
-      : "system",
-    ttsVoice: TTS_VOICES.includes(config.ttsVoice)
-      ? config.ttsVoice
-      : "af_heart",
     quietHoursEnabled: !!config.quietHoursEnabled,
     quietHoursStart: isHHMM(config.quietHoursStart)
       ? config.quietHoursStart
@@ -218,9 +173,6 @@ const api = {
   CONTROL_SPEED_SCALES,
   DICTATION_WAIT_OPTIONS,
   RETENTION_OPTIONS,
-  TTS_ENGINES,
-  KOKORO_VOICES,
-  TTS_VOICES,
   SETTINGS_INDEX,
   extraOptions,
   extraPrefs,
