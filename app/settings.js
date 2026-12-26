@@ -183,9 +183,9 @@ const pages = {
     const off = accessRows().some((r) => r.off);
     const places =
       prefs.platform === "darwin" ? ["Menu bar", "Dock"] : ["Tray", "Taskbar"];
-    return [
-      section("ai", tr("Your AI"), aiLine()),
-      section(
+    const items = {
+      ai: section("ai", tr("Your AI"), aiLine()),
+      voice: section(
         "voice",
         tr("Voice"),
         !prefs.voice
@@ -196,20 +196,21 @@ const pages = {
               })
             : tr("Turned into text on {computer}", { computer: here() }),
       ),
-      section("ask", tr("Ask before"), tr(askNames[prefs.reviewMode])),
-      section(
+      ask: section("ask", tr("Ask before"), tr(askNames[prefs.reviewMode])),
+      access: section(
         "access",
         tr("Access"),
         tr(off ? "Something is off" : "Everything is on"),
         { warn: off },
       ),
-      section(
+      shortcut: section(
         "shortcut",
         tr("Shortcut"),
         prefs.shortcutKeys.join(" ") || tr("Not set"),
         { warn: !prefs.shortcutKeys.length && !prefs.shortcutFixed },
       ),
-      prefs.platform !== "linux" &&
+      show:
+        prefs.platform !== "linux" &&
         row(
           tr("Show Opensky in"),
           "",
@@ -224,25 +225,32 @@ const pages = {
             attempt((value) => set("show", value)),
           ),
         ),
-      prefs.startAtLoginAvailable &&
+      startAtLogin:
+        prefs.startAtLoginAvailable &&
         toggles(
           tr("Open at login"),
           "",
           prefs.startAtLogin,
           attempt((on) => sky.invoke("startAtLogin", on).then(applyPrefs)),
         ),
-      section("more", tr("More"), "", {
+      more: section("more", tr("More"), "", {
         value: tr("Version {version}", { version: prefs.version }),
       }),
-      ...(window.SachiSettingsExtras
-        ? window.SachiSettingsExtras.mainRows({
-            prefs,
-            tr,
-            section,
-            h,
-            words,
-            go,
-          })
+    };
+    const ctx = { prefs, tr, section, h, words, go };
+    if (window.SachiSettingsExtras?.groupMain)
+      return window.SachiSettingsExtras.groupMain(items, ctx);
+    return [
+      items.ai,
+      items.voice,
+      items.ask,
+      items.access,
+      items.shortcut,
+      items.show,
+      items.startAtLogin,
+      items.more,
+      ...(window.SachiSettingsExtras?.mainRows
+        ? window.SachiSettingsExtras.mainRows(ctx)
         : []),
     ];
   },

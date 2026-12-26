@@ -128,6 +128,45 @@ function personalizationPrompt(config = {}) {
   return lines.join("\n");
 }
 
+function greetingPreview(config = {}) {
+  const name =
+    typeof config.callName === "string" ? config.callName.trim().slice(0, 60) : "";
+  const tone = config.tone === "casual" ? "casual" : "formal";
+  const length = ANSWER_LENGTHS.includes(config.answerLength)
+    ? config.answerLength
+    : "normal";
+
+  const hello =
+    tone === "casual"
+      ? name
+        ? `Hey ${name}!`
+        : "Hey!"
+      : name
+        ? `Hello, ${name}.`
+        : "Hello.";
+
+  if (length === "short") {
+    return tone === "casual"
+      ? `${hello} Got it — I'll keep things brief.`
+      : `${hello} Understood. I will keep responses brief.`;
+  }
+  if (length === "detailed") {
+    return tone === "casual"
+      ? `${hello} I'll walk you through the reasons, options, and examples step by step.`
+      : `${hello} I will provide thorough explanations with reasoning, options, and examples.`;
+  }
+  return tone === "casual"
+    ? `${hello} I'll lead with the key point and add helpful context.`
+    : `${hello} How can I help you today? I will lead with the key point first.`;
+}
+
+const SETTINGS_GROUPS = [
+  { id: "assistant", title: "Assistant", items: ["ai", "voice", "voiceExtras", "personal"] },
+  { id: "behavior", title: "Behavior & Safety", items: ["ask", "controlSpeed", "quiet", "access"] },
+  { id: "appearance", title: "Appearance & App", items: ["display", "shortcut"] },
+  { id: "system", title: "System & Data", items: ["privacy", "diagnostics", "more"] },
+];
+
 const SETTINGS_INDEX = [
   { id: "ai", title: "Your AI", keywords: ["model", "provider", "chatgpt", "claude", "gemini", "ollama", "api key"] },
   { id: "voice", title: "Voice", keywords: ["mic", "microphone", "whisper", "speech", "language"] },
@@ -172,6 +211,7 @@ const api = {
   CONTROL_SPEED_SCALES,
   DICTATION_WAIT_OPTIONS,
   RETENTION_OPTIONS,
+  SETTINGS_GROUPS,
   SETTINGS_INDEX,
   extraOptions,
   extraPrefs,
@@ -179,6 +219,7 @@ const api = {
   fontScale,
   isInQuietHours,
   personalizationPrompt,
+  greetingPreview,
   searchSettings,
 };
 

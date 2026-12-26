@@ -2,11 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { setOption } = require("../app/options");
 const {
+  SETTINGS_GROUPS,
+  SETTINGS_INDEX,
   extraPrefs,
   controlSpeedScale,
   fontScale,
   isInQuietHours,
   personalizationPrompt,
+  greetingPreview,
   searchSettings,
 } = require("../app/settings-extras");
 
@@ -108,4 +111,68 @@ test("searchSettings finds entries by title and keywords", () => {
   assert.equal(searchSettings("dnd")[0].id, "quiet");
   assert.equal(searchSettings("backup")[0].id, "privacy");
   assert.deepEqual(searchSettings("   "), []);
+});
+
+test("searchSettings ranks startsWith before includes before keyword matches", () => {
+  const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
+  const query = "c";
+  const results = searchSettings(query);
+  const rankOf = (entry) => {
+    const title = norm(entry.title);
+    if (title.startsWith(query)) return 0;
+    if (title.includes(query)) return 1;
+    if (entry.keywords.some((k) => norm(k).includes(query))) return 2;
+    return -1;
+  };
+  const ranks = results.map(rankOf);
+  assert.equal(results[0].id, "controlSpeed");
+  assert.ok(ranks.includes(0) && ranks.includes(1) && ranks.includes(2));
+  for (let i = 1; i < ranks.length; i++) {
+    assert.ok(ranks[i] >= ranks[i - 1], `rank out of order at index ${i}`);
+  }
+});
+
+test("SETTINGS_GROUPS covers every SETTINGS_INDEX id exactly once", () => {
+  const indexIds = new Set(SETTINGS_INDEX.map((e) => e.id));
+  const groupedIds = SETTINGS_GROUPS.flatMap((g) => g.items);
+  const seen = new Set();
+  for (const id of groupedIds) {
+    assert.ok(indexIds.has(id), `unknown setting id in SETTINGS_GROUPS: ${id}`);
+    assert.ok(!seen.has(id), `duplicate setting id in SETTINGS_GROUPS: ${id}`);
+    seen.add(id);
+  }
+  assert.equal(seen.size, indexIds.size);
+  assert.deepEqual(
+    SETTINGS_GROUPS.map((g) => g.id),
+    ["assistant", "behavior", "appearance", "system"],
+  );
+});
+
+test("greetingPreview reflects callName, tone, and answerLength variations", () => {
+  const defaultMsg = greetingPreview();
+  const formalNormal = greetingPreview({ tone: "formal", answerLength: "normal" });
+  assert.equal(defaultMsg, formalNormal);
+  assert.ok(defaultMsg.length > 0);
+
+  const named = greetingPreview({ callName: "  Arvind  ", tone: "casual", answerLength: "short" });
+  assert.ok(named.includes("Arvind"));
+  assert.ok(!named.includes("  Arvind  "));
+
+  const longName = "A".repeat(80);
+  const capped = greetingPreview({ callName: longName });
+  assert.ok(capped.includes("A".repeat(60)));
+  assert.ok(!capped.includes("A".repeat(61)));
+
+  const variants = new Set([
+    greetingPreview({ callName: "Sam", tone: "formal", answerLength: "short" }),
+    greetingPreview({ callName: "Sam", tone: "formal", answerLength: "normal" }),
+    greetingPreview({ callName: "Sam", tone: "formal", answerLength: "detailed" }),
+    greetingPreview({ callName: "Sam", tone: "casual", answerLength: "short" }),
+    greetingPreview({ callName: "Sam", tone: "casual", answerLength: "normal" }),
+    greetingPreview({ callName: "Sam", tone: "casual", answerLength: "detailed" }),
+  ]);
+  assert.equal(variants.size, 6);
+  for (const msg of variants) {
+    assert.ok(msg.includes("Sam"));
+  }
 });

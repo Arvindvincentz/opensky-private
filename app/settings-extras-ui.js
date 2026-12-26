@@ -28,9 +28,74 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const FALLBACK_SETTINGS_GROUPS = [
+    { title: "Assistant", ids: ["ai", "voice", "voiceExtras", "personal"] },
+    { title: "Behavior & Safety", ids: ["ask", "controlSpeed", "quiet", "access"] },
+    { title: "Appearance & App", ids: ["display", "shortcut", "show", "startAtLogin"] },
+    { title: "System & Data", ids: ["privacy", "diagnostics", "more"] },
+  ];
+
+  function fallbackGreeting({ callName, tone, answerLength } = {}) {
+    const name = String(callName || "").trim();
+    const casual = tone === "casual";
+    const hello = name
+      ? casual
+        ? `Hey ${name}`
+        : `Hello, ${name}`
+      : casual
+        ? "Hey there"
+        : "Hello";
+    if (answerLength === "short") return `${hello}. Quick summary coming right up.`;
+    if (answerLength === "detailed")
+      return `${hello}. I'll walk through the reasoning, options, and examples step by step.`;
+    return casual
+      ? `${hello}! What can I help with today?`
+      : `${hello}. How may I assist you today?`;
+  }
+
+  function formatGreeting(state) {
+    if (core && typeof core.greetingPreview === "function") {
+      return core.greetingPreview(state);
+    }
+    return fallbackGreeting(state);
+  }
+
+  // Runs an optimistic UI update before persisting, rolling back if persistence fails.
+  // Never swallows errors — rethrows so api.attempt() displays the error.
+  function optimisticChange(attempt, apply, persist, rollback) {
+    return attempt(async (next) => {
+      const prev = apply(next);
+      try {
+        return await persist(next);
+      } catch (error) {
+        rollback(prev);
+        throw error;
+      }
+    });
+  }
+
+  function optimisticToggle(attempt, key, set, { onApply, onRollback } = {}) {
+    return optimisticChange(
+      attempt,
+      (next) => {
+        if (onApply) return onApply(next);
+        return undefined;
+      },
+      (next) => set(key, next),
+      (prev) => {
+        if (onRollback) onRollback(prev);
+      },
+    );
+  }
+
   function searchBar(api) {
     const { h, go } = api;
     const results = h("div.sachi-search-results", { hidden: true });
+    const clearSearch = () => {
+      field.value = "";
+      results.replaceChildren();
+      results.hidden = true;
+    };
     const field = h("input.find", {
       type: "search",
       placeholder: "Search settings…",
@@ -50,20 +115,26 @@
         );
         results.hidden = !hits.length;
       },
+      onkeydown: (event) => {
+        if (event.key === "Escape" && field.value) {
+          event.preventDefault();
+          event.stopPropagation();
+          clearSearch();
+        }
+      },
     });
     return [h("div.sachi-search-wrap", null, field), results];
   }
 
-  function mainRows(api) {
+  function extraRowMap(api) {
     const { prefs, section } = api;
-    return [
-      ...searchBar(api),
-      section(
+    return {
+      display: section(
         "display",
         "Display",
         `${THEME_LABELS[prefs.theme] || "System"} · ${FONT_LABELS[prefs.fontSize] || "Default"}`,
       ),
-      section(
+      personal: section(
         "personal",
         "Personalization",
         [
@@ -74,33 +145,76 @@
           .filter(Boolean)
           .join(" · "),
       ),
-      section(
+      controlSpeed: section(
         "controlSpeed",
         "Control speed",
         SPEED_LABELS[prefs.controlSpeed] || "Normal",
       ),
-      section(
+      voiceExtras: section(
         "voiceExtras",
         "Voice extras",
         prefs.readAloud ? "Read aloud · System" : "Off",
       ),
-      section(
+      quiet: section(
         "quiet",
         "Quiet hours",
         prefs.quietHoursEnabled
           ? `${prefs.quietHoursStart || "23:00"}–${prefs.quietHoursEnd || "07:00"}`
           : "Off",
       ),
-      section(
+      privacy: section(
         "privacy",
         "Privacy and data",
         RETENTION_LABELS[prefs.retentionDays || 0] || "Forever",
       ),
-      section(
+      diagnostics: section(
         "diagnostics",
         "Diagnostics & About",
         prefs.diagnostics ? "On" : `Version ${prefs.version}`,
       ),
+    };
+  }
+
+  function mainRows(api) {
+    const extras = extraRowMap(api);
+    return [
+      ...searchBar(api),
+      extras.display,
+      extras.personal,
+      extras.controlSpeed,
+      extras.voiceExtras,
+      extras.quiet,
+      extras.privacy,
+      extras.diagnostics,
+    ];
+  }
+
+  function groupCard(h, title, rows) {
+    const items = (rows || []).filter(Boolean);
+    return h(
+      "section.sachi-group",
+      null,
+      h("h3.sachi-group-label", null, title),
+      ...items,
+    );
+  }
+
+  function groupMain(base, api) {
+    const { h } = api;
+    const extras = extraRowMap(api);
+    const byId = { ...(base || {}), ...extras };
+    const groups =
+      Array.isArray(core?.SETTINGS_GROUPS) && core.SETTINGS_GROUPS.length
+        ? core.SETTINGS_GROUPS
+        : FALLBACK_SETTINGS_GROUPS;
+    return [
+      ...searchBar(api),
+      ...groups
+        .map((group) => {
+          const rows = (group.ids || []).map((id) => byId[id]).filter(Boolean);
+          return rows.length ? groupCard(h, group.title, rows) : null;
+        })
+        .filter(Boolean),
     ];
   }
 
@@ -116,10 +230,65 @@
 
   function buildPages(api) {
     const { row, segments, toggles, choices, tip, btn, h, set, attempt } = api;
+    const previewCard = (title, body, attrs) => {
+      const items = Array.isArray(body) ? body.filter(Boolean) : [body].filter(Boolean);
+      return h(
+        "div.sachi-preview",
+        attrs || null,
+        h("div.sachi-preview-label", null, title),
+        ...items,
+      );
+    };
     return {
       display() {
         const prefs = api.prefs;
+        const miniBar = h(
+          "div.sachi-mini-bar",
+          {
+            "data-preview-theme": prefs.theme || "system",
+            "data-preview-font": prefs.fontSize || "default",
+            "aria-hidden": "true",
+          },
+          h("span.sachi-mini-orb", null),
+          h("span.sachi-mini-prompt", null, "Ask Sachi dive anything…"),
+          h("span.sachi-mini-mic", null, "Mic"),
+        );
+        const setTheme = optimisticChange(
+          attempt,
+          (v) => {
+            const prev = {
+              preview: miniBar.dataset.previewTheme,
+              doc: document.documentElement.dataset.theme,
+            };
+            miniBar.dataset.previewTheme = v;
+            document.documentElement.dataset.theme = v;
+            return prev;
+          },
+          (v) => set("theme", v),
+          (prev) => {
+            miniBar.dataset.previewTheme = prev.preview || "system";
+            document.documentElement.dataset.theme = prev.doc || "system";
+          },
+        );
+        const setFont = optimisticChange(
+          attempt,
+          (v) => {
+            const prev = {
+              preview: miniBar.dataset.previewFont,
+              doc: document.documentElement.dataset.fontSize,
+            };
+            miniBar.dataset.previewFont = v;
+            document.documentElement.dataset.fontSize = v;
+            return prev;
+          },
+          (v) => set("fontSize", v),
+          (prev) => {
+            miniBar.dataset.previewFont = prev.preview || "default";
+            document.documentElement.dataset.fontSize = prev.doc || "default";
+          },
+        );
         return [
+          previewCard("Live preview", miniBar),
           row(
             "Theme",
             "Appearance inside Sachi dive",
@@ -131,7 +300,7 @@
                 ["dark", "Dark"],
               ],
               prefs.theme || "system",
-              attempt((v) => set("theme", v)),
+              setTheme,
             ),
           ),
           row(
@@ -145,18 +314,35 @@
                 ["largest", "Largest"],
               ],
               prefs.fontSize || "default",
-              attempt((v) => set("fontSize", v)),
+              setFont,
             ),
           ),
         ];
       },
       personal() {
         const prefs = api.prefs;
+        const draft = {
+          callName: prefs.callName || "",
+          tone: prefs.tone || "formal",
+          answerLength: prefs.answerLength || "normal",
+        };
+        const greetingEl = h(
+          "div.sachi-preview-greeting",
+          { "aria-live": "polite" },
+          formatGreeting(draft),
+        );
+        const updateGreeting = () => {
+          greetingEl.textContent = formatGreeting(draft);
+        };
         const nameInput = h("input.sachi-field", {
           type: "text",
           maxLength: 60,
-          value: prefs.callName || "",
+          value: draft.callName,
           placeholder: "What should Sachi dive call you?",
+          oninput: () => {
+            draft.callName = nameInput.value;
+            updateGreeting();
+          },
         });
         const aboutInput = h("textarea.sachi-field", {
           rows: 3,
@@ -168,7 +354,36 @@
         status.hidden = true;
         status.setAttribute("role", "status");
         status.setAttribute("aria-live", "polite");
+        const setTone = optimisticChange(
+          attempt,
+          (v) => {
+            const prev = draft.tone;
+            draft.tone = v;
+            updateGreeting();
+            return prev;
+          },
+          (v) => set("tone", v),
+          (prev) => {
+            draft.tone = prev;
+            updateGreeting();
+          },
+        );
+        const setLength = optimisticChange(
+          attempt,
+          (v) => {
+            const prev = draft.answerLength;
+            draft.answerLength = v;
+            updateGreeting();
+            return prev;
+          },
+          (v) => set("answerLength", v),
+          (prev) => {
+            draft.answerLength = prev;
+            updateGreeting();
+          },
+        );
         return [
+          previewCard("Greeting preview", greetingEl),
           h(".lab", null, "Your name"),
           nameInput,
           row(
@@ -180,8 +395,8 @@
                 ["formal", "Formal"],
                 ["casual", "Casual"],
               ],
-              prefs.tone || "formal",
-              attempt((v) => set("tone", v)),
+              draft.tone,
+              setTone,
             ),
           ),
           row(
@@ -194,8 +409,8 @@
                 ["normal", "Normal"],
                 ["detailed", "Detailed"],
               ],
-              prefs.answerLength || "normal",
-              attempt((v) => set("answerLength", v)),
+              draft.answerLength,
+              setLength,
             ),
           ),
           h(".lab", null, "About you"),
@@ -210,6 +425,8 @@
               const nextAbout = aboutInput.value.trim();
               if (nextName !== (cur.callName || "")) await set("callName", nextName);
               if (nextAbout !== (cur.aboutMe || "")) await set("aboutMe", nextAbout);
+              draft.callName = nextName;
+              updateGreeting();
               status.textContent = "Saved";
               status.hidden = false;
             }),
@@ -239,7 +456,7 @@
             "Read answers aloud",
             "Speak replies immediately using your system voice",
             !!prefs.readAloud,
-            attempt((v) => set("readAloud", v)),
+            optimisticToggle(attempt, "readAloud", set),
           ),
           tip("Uses the native OS voice for instant 0–50 ms response with zero extra memory."),
         ];
@@ -274,7 +491,7 @@
             "Quiet hours",
             "Silence non-critical alerts during this span",
             !!prefs.quietHoursEnabled,
-            attempt((v) => set("quietHoursEnabled", v)),
+            optimisticToggle(attempt, "quietHoursEnabled", set),
           ),
           h("div.sachi-time-row", null, startInput, h("span", null, "–"), endInput),
           tip("Supports overnight ranges like 23:00–07:00."),
@@ -310,7 +527,7 @@
             "Show diagnostic controls",
             "Enable extra troubleshooting info",
             !!prefs.diagnostics,
-            attempt((v) => set("diagnostics", v)),
+            optimisticToggle(attempt, "diagnostics", set),
           ),
           tip("License: MIT · Based on Opensky with OpenPhoneUse-inspired settings."),
         ];
@@ -355,6 +572,8 @@
     applyAppearance,
     speak,
     mainRows,
+    groupCard,
+    groupMain,
     titles,
     buildPages,
   };
