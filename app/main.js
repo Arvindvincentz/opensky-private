@@ -1036,6 +1036,11 @@ handle("tts", async (text, voice) => {
     return { ok: false, error: error?.message || "Kokoro TTS failed." };
   }
 });
+// Warm-load Kokoro-82M shortly after startup so first reply speaks without cold-start delay.
+setTimeout(() => {
+  if (config?.readAloud && (config.ttsEngine || "kokoro") === "kokoro")
+    kokoroTts.ensureLoaded().catch(() => {});
+}, 1500).unref?.();
 handle("setup", async (action, value) => {
   if (action === "begin") return setup.begin();
   if (action === "checkWhisper" && linux && !waylandOnly) return whisperReady();

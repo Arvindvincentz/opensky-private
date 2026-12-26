@@ -397,6 +397,37 @@
       .trim();
   }
 
+  // Split replies into short sentence chunks so the first phrase starts playing
+  // right away while remaining sentences synthesize in the background.
+  function splitSentences(text) {
+    const raw = text.match(/[^.!?\n]+[.!?\n]*/g) || [text];
+    const chunks = [];
+    for (const part of raw) {
+      const s = part.trim();
+      if (!s) continue;
+      if (chunks.length && chunks[chunks.length - 1].length < 28) {
+        chunks[chunks.length - 1] += " " + s;
+      } else {
+        chunks.push(s);
+      }
+    }
+    return chunks.length ? chunks : [text];
+  }
+
+  async function fetchTtsChunk(chunk, voice, seq) {
+    const cacheKey = `${voice}\0${chunk}`;
+    const cached = audioCache.get(cacheKey);
+    if (cached) return { ok: true, res: cached };
+    const res = await sky.invoke("tts", chunk, voice);
+    if (seq !== speakSeq) return { cancelled: true };
+    if (res?.ok && res.wavBase64) {
+      if (audioCache.size > 80) audioCache.clear();
+      audioCache.set(cacheKey, res);
+      return { ok: true, res };
+    }
+    return { ok: false, error: res?.error || "Kokoro returned no audio." };
+  }
+
   async function speak(text, prefs) {
     const clean = cleanForSpeech(text);
     if (!prefs?.readAloud || !clean) return { mode: "none" };
@@ -405,43 +436,53 @@
     window.speechSynthesis?.cancel?.();
 
     const voice = prefs.ttsVoice || "af_heart";
-    const cacheKey = `${voice}\0${clean}`;
     let error = "";
     if ((prefs.ttsEngine || "kokoro") === "kokoro" && typeof sky !== "undefined") {
       try {
-        let res = audioCache.get(cacheKey);
-        if (!res) {
-          res = await sky.invoke("tts", clean, voice);
-          if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
-          if (res?.ok && res.wavBase64) {
-            if (audioCache.size > 40) audioCache.clear();
-            audioCache.set(cacheKey, res);
+        const chunks = splitSentences(clean);
+        let nextPromise = fetchTtsChunk(chunks[0], voice, seq);
+        for (let i = 0; i < chunks.length; i++) {
+          const item = await nextPromise;
+          if (item.cancelled || seq !== speakSeq)
+            return { mode: "cancelled", cancelled: true };
+          if (!item.ok) {
+            error = item.error;
+            if (i === 0) break;
+            return { mode: "kokoro", error };
           }
-        }
-        if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
-        if (res?.ok && res.wavBase64) {
-          // Use blob: URL instead of data: URL to satisfy bar.html CSP (media-src 'self' blob:).
-          const url = base64ToBlobUrl(res.wavBase64, res.mimeType || "audio/wav");
+          // Prefetch the next sentence while the current one plays.
+          if (i + 1 < chunks.length) {
+            nextPromise = fetchTtsChunk(chunks[i + 1], voice, seq);
+          }
+          const url = base64ToBlobUrl(
+            item.res.wavBase64,
+            item.res.mimeType || "audio/wav",
+          );
           const audio = new Audio(url);
           activeUrl = url;
           activeAudio = audio;
-          audio.onended = () => {
-            if (activeUrl === url) {
-              URL.revokeObjectURL(url);
-              activeUrl = null;
-            }
-          };
-          await audio.play();
-          return { mode: "kokoro" };
+          await new Promise((resolve) => {
+            const done = () => {
+              if (activeUrl === url) {
+                URL.revokeObjectURL(url);
+                activeUrl = null;
+              }
+              resolve();
+            };
+            audio.onended = done;
+            audio.onerror = done;
+            audio.play().catch(done);
+          });
+          if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
         }
-        error = res?.error || "Kokoro returned no audio.";
+        if (!error) return { mode: "kokoro" };
       } catch (err) {
         if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
         error = err?.message || String(err);
       }
     }
     if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
-    return { mode: speakSystem(text, prefs), error };
+    return { mode: speakSystem(clean, prefs), error };
   }
 
   window.SachiSettingsExtras = {
