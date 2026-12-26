@@ -240,11 +240,11 @@
               : "Playing system voice…";
           try {
             const sample = `Hi${prefs.callName ? " " + prefs.callName : ""}, this is Sachi dive speaking.`;
-            const mode = await speak(sample, { ...prefs, readAloud: true });
+            const result = await speak(sample, { ...prefs, readAloud: true });
             status.textContent =
-              mode === "kokoro"
-                ? "Played with Kokoro-82M."
-                : "Played with system voice.";
+              result.mode === "kokoro"
+                ? `Played with Kokoro-82M (${prefs.ttsVoice || "af_heart"}).`
+                : `Fallback to system voice${result.error ? ": " + result.error : "."}`;
           } catch (err) {
             status.textContent = err?.message || "Preview failed.";
           } finally {
@@ -373,11 +373,12 @@
     }
   }
   async function speak(text, prefs) {
-    if (!prefs?.readAloud || !text) return "none";
+    if (!prefs?.readAloud || !text) return { mode: "none" };
     if (activeAudio) {
       activeAudio.pause();
       activeAudio = null;
     }
+    let error = "";
     if ((prefs.ttsEngine || "kokoro") === "kokoro" && typeof sky !== "undefined") {
       try {
         const res = await sky.invoke("tts", String(text), prefs.ttsVoice || "af_heart");
@@ -385,11 +386,14 @@
           const audio = new Audio(`data:${res.mimeType || "audio/wav"};base64,${res.wavBase64}`);
           activeAudio = audio;
           await audio.play();
-          return "kokoro";
+          return { mode: "kokoro" };
         }
-      } catch {}
+        error = res?.error || "Kokoro returned no audio.";
+      } catch (err) {
+        error = err?.message || String(err);
+      }
     }
-    return speakSystem(text, prefs);
+    return { mode: speakSystem(text, prefs), error };
   }
 
   window.SachiSettingsExtras = {

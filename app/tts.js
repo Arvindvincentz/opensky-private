@@ -53,7 +53,7 @@ class LocalKokoroTTS {
     if (this._instance) return this._instance;
     if (!this._loading) {
       this._loading = (async () => {
-        const { KokoroTTS } = await import("kokoro-js");
+        const { KokoroTTS } = require("kokoro-js");
         const instance = await KokoroTTS.from_pretrained(MODEL_ID, {
           dtype: "q8",
         });
