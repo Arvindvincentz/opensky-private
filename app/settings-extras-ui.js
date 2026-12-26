@@ -549,7 +549,7 @@
             optimisticToggle(attempt, "terminalAccess", set),
           ),
           tip(
-            "Prefix commands with run , term , or terminal . Safety tiers: readonly inspection commands run directly, confirm commands always ask first, and blocked destructive commands are never allowed.",
+            "Prefix commands with run , term , or terminal . Safety tiers: safe inspection commands and opening URLs/apps run autonomously with no prompt, only risky or destructive actions ask confirmation first, and blocked destructive commands are never allowed.",
           ),
         ];
       },

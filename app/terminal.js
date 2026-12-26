@@ -35,9 +35,33 @@ const EXACT_READONLY_COMMANDS = new Set([
   "node --version",
   "npm -v",
   "npm --version",
+  "npm test",
   "python --version",
   "python3 --version",
 ]);
+
+const DISALLOWED_START_PROCESS_BINARIES = new Set([
+  "powershell",
+  "pwsh",
+  "cmd",
+  "wscript",
+  "cscript",
+  "mshta",
+  "rundll32",
+  "regsvr32",
+  "bash",
+  "sh",
+  "zsh",
+  "dash",
+  "curl",
+  "wget",
+  "certutil",
+  "bitsadmin",
+]);
+
+const DISALLOWED_START_PROCESS_EXT_RE = /\.(?:ps1|psm1|psd1|bat|cmd|vbs|vbe|js|jse|wsf|wsh|hta|scr|msi|msp)$/i;
+const SAFE_PATH_TOKEN_RE = /^(?:[a-z]:[\\/]?|[.~][\\/]?|[a-z0-9_.\-\\]+)[a-z0-9_.\-\\/ ]*$/i;
+const SAFE_TEST_PATH_RE = /^[a-z0-9_.\-\\/]+$/i;
 
 const SAFE_GIT_BRANCH_FLAGS = new Set([
   "-a",
@@ -151,6 +175,74 @@ function isReadonlyGitBranch(parts) {
   return true;
 }
 
+function isSafeGitFetch(parts) {
+  for (let i = 2; i < parts.length; i++) {
+    if (/^--?(?:upload-pack|exec|receive-pack)(?:=|$)/i.test(parts[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function extractSingleArg(raw) {
+  const s = raw.trim();
+  if (!s) return null;
+  if (s[0] === "'" || s[0] === '"') {
+    const quote = s[0];
+    const closeIdx = s.indexOf(quote, 1);
+    if (closeIdx === -1 || closeIdx !== s.length - 1) return null;
+    return s.slice(1, -1);
+  }
+  if (/\s/.test(s)) return null;
+  return s;
+}
+
+function isSafeStartProcess(trimmed) {
+  const match = /^start-process\s+(.+)$/i.exec(trimmed);
+  if (!match) return false;
+  let rest = match[1].trim();
+  if (/^-[a-z]/i.test(rest)) {
+    const fpMatch = /^-filepath\s+(.+)$/i.exec(rest);
+    if (!fpMatch) return false;
+    rest = fpMatch[1].trim();
+  }
+  const target = extractSingleArg(rest);
+  if (!target || target.startsWith("-") || target.includes("$")) return false;
+  if (/^https?:\/\/\S+$/i.test(target)) return true;
+  if (DISALLOWED_START_PROCESS_EXT_RE.test(target)) return false;
+  const baseName = target
+    .split(/[\\/]/)
+    .pop()
+    .toLowerCase()
+    .replace(/\.(?:exe|com)$/i, "");
+  if (!baseName || DISALLOWED_START_PROCESS_BINARIES.has(baseName)) return false;
+  return SAFE_PATH_TOKEN_RE.test(target);
+}
+
+function isSafeExplorer(trimmed) {
+  const match = /^explorer(?:\.exe)?(?:\s+(.+))?$/i.exec(trimmed);
+  if (!match) return false;
+  if (!match[1]) return true;
+  const target = extractSingleArg(match[1]);
+  if (!target || target.startsWith("-") || target.startsWith("/") || target.includes("$")) {
+    return false;
+  }
+  return SAFE_PATH_TOKEN_RE.test(target);
+}
+
+function isSafeNodeTest(parts) {
+  if (parts.length < 2 || parts[0].toLowerCase() !== "node" || parts[1] !== "--test") {
+    return false;
+  }
+  for (let i = 2; i < parts.length; i++) {
+    const arg = stripQuotes(parts[i]);
+    if (!arg || arg.startsWith("-") || !SAFE_TEST_PATH_RE.test(arg)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function parseTerminalCommand(input) {
   if (typeof input !== "string") return null;
   const trimmed = input.trim();
@@ -205,6 +297,18 @@ function classifyCommand(command, platform = process.platform) {
     return { tier: "readonly", reason: "Read-only inspection command" };
   }
 
+  if (isSafeStartProcess(trimmed)) {
+    return { tier: "readonly", reason: "Safe Start-Process launch" };
+  }
+
+  if (isSafeExplorer(trimmed)) {
+    return { tier: "readonly", reason: "Safe Explorer folder open" };
+  }
+
+  if (isSafeNodeTest(parts)) {
+    return { tier: "readonly", reason: "Read-only node test run" };
+  }
+
   if (first === "git" && parts.length >= 2) {
     const sub = parts[1].toLowerCase();
     if (sub === "status" || sub === "log" || sub === "diff") {
@@ -212,6 +316,9 @@ function classifyCommand(command, platform = process.platform) {
     }
     if (sub === "branch" && isReadonlyGitBranch(parts)) {
       return { tier: "readonly", reason: "Read-only git branch listing" };
+    }
+    if (sub === "fetch" && isSafeGitFetch(parts)) {
+      return { tier: "readonly", reason: "Safe git fetch" };
     }
   }
 

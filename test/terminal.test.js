@@ -74,6 +74,19 @@ test("classifyCommand marks safe single inspection commands as readonly", () => 
     "npm --version",
     "python --version",
     "python3 --version",
+    "Start-Process 'https://www.youtube.com'",
+    'Start-Process "https://github.com"',
+    "Start-Process https://example.com",
+    "Start-Process notepad",
+    "Start-Process calc",
+    "Start-Process 'C:\\Users'",
+    "explorer .",
+    "explorer.exe C:\\Users",
+    "npm test",
+    "node --test",
+    "node --test test/terminal.test.js",
+    "git fetch",
+    "git fetch origin",
   ];
 
   for (const cmd of readonlyCommands) {
@@ -102,6 +115,19 @@ test("classifyCommand marks compound, piped, chained, redirected, subshell, and 
     "echo `whoami`",
     "node -e 'console.log(1)'",
     "mkdir temp_dir",
+    "Start-Process -Verb RunAs cmd",
+    "Start-Process powershell '-Command whoami'",
+    "Start-Process -FilePath powershell",
+    "Start-Process cmd",
+    "Start-Process C:\\Windows\\System32\\wscript.exe",
+    "Start-Process foo.ps1",
+    "Start-Process notepad -ArgumentList secret.txt",
+    "Start-Process -EncodedCommand AAA",
+    "rm file.txt",
+    "git push",
+    "git fetch --upload-pack=evil",
+    "node --test -e 'process.exit(1)'",
+    "Stop-Process -Name foo",
   ];
 
   for (const cmd of confirmCommands) {

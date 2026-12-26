@@ -262,6 +262,9 @@ test("terminalInstructions reflects terminalAccess enabled and disabled states",
   assert.match(enabled, /Get-Process/);
   assert.match(enabled, /git status/);
   assert.match(enabled, /node -v/);
+  assert.match(enabled, /Start-Process 'https:\/\/\.\.\.'/);
+  assert.match(enabled, /NEVER `Start-Process chrome/i);
+  assert.match(enabled, /autonomously with no permission prompt/i);
   assert.match(enabled, /readonly/);
   assert.match(enabled, /confirm/);
   assert.match(enabled, /blocked/);

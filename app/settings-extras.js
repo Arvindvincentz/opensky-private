@@ -211,10 +211,11 @@ function terminalInstructions(config = {}) {
     return [
       "Terminal access is **enabled** on this computer. Do NOT claim you lack terminal access.",
       "**Terminal-first rule:** Prefer `[[TERMINAL: <command>]]` FIRST over GUI clicks or screenshots whenever a task involves files, folders, searching, git, npm/node/python, running scripts, checking processes/system info, opening apps/URLs (`Start-Process`), or reading/editing text.",
+      "On Windows, open websites/URLs with **`Start-Process 'https://...'`** (NEVER `Start-Process chrome 'https://...'` or assume `chrome`, `brave`, or `edge` is on `PATH`).",
       "Use GUI clicks/screenshots **only** when a visual app or UI truly has no reliable command-line shortcut (e.g. interacting inside a webpage, visual inspection, or chat buttons).",
       "Reply with **exactly one** clean, verified single-line command — PowerShell on Windows or `/bin/sh` on macOS/Linux — formatted as: `[[TERMINAL: <command>]]`",
       "Quick PowerShell examples: `Get-ChildItem`, `Get-Content`, `Start-Process`, `Get-Process`, `git status`, `node -v`.",
-      "Safety policy: `readonly` inspection commands run directly, `confirm` commands ask the user for approval first, and `blocked` destructive commands are always refused.",
+      "Safety policy: safe `readonly` commands and opening URLs/apps run **autonomously with no permission prompt**; only genuinely risky/destructive `confirm` actions (deleting files, system installs, `git push`/`reset`, killing processes, `-Verb RunAs`) ask permission first; `blocked` destructive commands are always refused.",
     ].join("\n");
   }
   return "Terminal access is currently off. You can enable it in Settings → Behavior & Safety → Terminal access.";
