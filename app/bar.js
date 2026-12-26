@@ -305,6 +305,8 @@ function finish({ kind, text, notice: problem }) {
   if (kind === "missed" || kind === "note") {
     show("idle");
     hint = text;
+    if (kind === "note" && text && prefs?.readAloud)
+      window.SachiSettingsExtras?.speak?.(text, prefs);
     announce(text);
     doneTimer = setTimeout(() => {
       show(voice ? "listening" : "idle");
@@ -314,6 +316,8 @@ function finish({ kind, text, notice: problem }) {
   if (kind === "reply") {
     show(voice ? "listening" : "idle");
     showReply(text);
+    if (text && prefs?.readAloud)
+      window.SachiSettingsExtras?.speak?.(text, prefs);
     return announce(text);
   }
   show("done", text);

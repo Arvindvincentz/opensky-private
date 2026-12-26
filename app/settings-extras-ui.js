@@ -385,20 +385,33 @@
     }
   }
 
+  function cleanForSpeech(text) {
+    return String(text || "")
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/\*([^*]+)\*/g, "$1")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/^#{1,6}\s+/gm, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   async function speak(text, prefs) {
-    if (!prefs?.readAloud || !text) return { mode: "none" };
+    const clean = cleanForSpeech(text);
+    if (!prefs?.readAloud || !clean) return { mode: "none" };
     const seq = ++speakSeq;
     stopActiveAudio();
     window.speechSynthesis?.cancel?.();
 
     const voice = prefs.ttsVoice || "af_heart";
-    const cacheKey = `${voice}\0${text}`;
+    const cacheKey = `${voice}\0${clean}`;
     let error = "";
     if ((prefs.ttsEngine || "kokoro") === "kokoro" && typeof sky !== "undefined") {
       try {
         let res = audioCache.get(cacheKey);
         if (!res) {
-          res = await sky.invoke("tts", String(text), voice);
+          res = await sky.invoke("tts", clean, voice);
           if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
           if (res?.ok && res.wavBase64) {
             if (audioCache.size > 40) audioCache.clear();
