@@ -10,18 +10,23 @@
     document.documentElement.dataset.fontSize = prefs.fontSize || "default";
   }
 
-  const fmt = (text, vals = {}) =>
-    String(text).replace(/\{([a-z]+)\}/g, (m, k) =>
-      Object.hasOwn(vals, k) ? String(vals[k]) : m,
-    );
-  const themeLabel = (v) =>
-    v === "light" ? "Light" : v === "dark" ? "Dark" : "System";
-  const fontLabel = (v) =>
-    v === "large" ? "Large" : v === "largest" ? "Largest" : "Default";
-  const speedLabel = (v) =>
-    v === "fast" ? "Fast" : v === "slow" ? "Slow" : "Normal";
-  const retentionLabel = (d) =>
-    d === 30 ? "30 days" : d === 90 ? "90 days" : d === 365 ? "1 year" : "Forever";
+  const THEME_LABELS = { light: "Light", dark: "Dark", system: "System" };
+  const FONT_LABELS = { large: "Large", largest: "Largest", default: "Default" };
+  const SPEED_LABELS = { fast: "Fast", slow: "Slow", normal: "Normal" };
+  const LENGTH_LABELS = { short: "Short", detailed: "Detailed", normal: "Normal" };
+  const RETENTION_LABELS = { 30: "30 days", 90: "90 days", 365: "1 year", 0: "Forever" };
+
+  function downloadJson(filename, payload) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function searchBar(api) {
     const { h, go } = api;
@@ -56,7 +61,7 @@
       section(
         "display",
         "Display",
-        `${themeLabel(prefs.theme)} · ${fontLabel(prefs.fontSize)}`,
+        `${THEME_LABELS[prefs.theme] || "System"} · ${FONT_LABELS[prefs.fontSize] || "Default"}`,
       ),
       section(
         "personal",
@@ -64,16 +69,16 @@
         [
           prefs.callName ? `“${prefs.callName}”` : "",
           prefs.tone === "casual" ? "Casual" : "Formal",
-          prefs.answerLength === "short"
-            ? "Short"
-            : prefs.answerLength === "detailed"
-              ? "Detailed"
-              : "Normal",
+          LENGTH_LABELS[prefs.answerLength] || "Normal",
         ]
           .filter(Boolean)
           .join(" · "),
       ),
-      section("controlSpeed", "Control speed", speedLabel(prefs.controlSpeed)),
+      section(
+        "controlSpeed",
+        "Control speed",
+        SPEED_LABELS[prefs.controlSpeed] || "Normal",
+      ),
       section(
         "voiceExtras",
         "Voice extras",
@@ -89,12 +94,12 @@
       section(
         "privacy",
         "Privacy and data",
-        retentionLabel(prefs.retentionDays || 0),
+        RETENTION_LABELS[prefs.retentionDays || 0] || "Forever",
       ),
       section(
         "diagnostics",
         "Diagnostics & About",
-        prefs.diagnostics ? "On" : fmt("Version {version}", { version: prefs.version }),
+        prefs.diagnostics ? "On" : `Version ${prefs.version}`,
       ),
     ];
   }
@@ -267,18 +272,12 @@
             String(prefs.retentionDays || 0),
             attempt((v) => set("retentionDays", Number(v))),
           ),
-          btn("sec", "Export settings JSON", () => {
-            const payload = core ? core.extraPrefs(prefs) : {};
-            const blob = new Blob([JSON.stringify(payload, null, 2)], {
-              type: "application/json",
-            });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "sachi-dive-settings.json";
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          }),
+          btn("sec", "Export settings JSON", () =>
+            downloadJson(
+              "sachi-dive-settings.json",
+              core ? core.extraPrefs(prefs) : {},
+            ),
+          ),
         ];
       },
       diagnostics() {
