@@ -163,7 +163,7 @@ function searchSettings(query) {
     .map((x) => x.entry);
 }
 
-module.exports = {
+const api = {
   THEME_MODES,
   FONT_SIZES,
   FONT_SCALES,
@@ -182,3 +182,6 @@ module.exports = {
   personalizationPrompt,
   searchSettings,
 };
+
+if (typeof module !== "undefined") module.exports = api;
+if (typeof window !== "undefined") window.SachiSettingsCore = api;

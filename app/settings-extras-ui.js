@@ -2,42 +2,8 @@
 // Kept standalone (using local display text helper) so app/i18n.js stays untouched
 // for conflict-free upstream merges.
 (() => {
-  const index = [
-    { id: "ai", title: "Your AI", keywords: ["model", "provider", "chatgpt", "claude", "gemini", "ollama", "api key"] },
-    { id: "voice", title: "Voice", keywords: ["mic", "microphone", "whisper", "speech", "language"] },
-    { id: "voiceExtras", title: "Voice extras", keywords: ["dictation", "wait", "pause", "read aloud", "tts", "speak"] },
-    { id: "ask", title: "Ask before", keywords: ["approve", "confirm", "safety", "send", "click"] },
-    { id: "controlSpeed", title: "Control speed", keywords: ["fast", "normal", "slow", "delay", "wait"] },
-    { id: "display", title: "Display", keywords: ["theme", "dark", "light", "system", "text size", "font"] },
-    { id: "personal", title: "Personalization", keywords: ["tone", "name", "formal", "casual", "length", "about"] },
-    { id: "quiet", title: "Quiet hours", keywords: ["silent", "mute", "night", "dnd", "notifications"] },
-    { id: "privacy", title: "Privacy and data", keywords: ["retention", "history", "export", "backup", "json", "reset"] },
-    { id: "access", title: "Access", keywords: ["permissions", "screen", "microphone"] },
-    { id: "shortcut", title: "Shortcut", keywords: ["hotkey", "keybind", "keys"] },
-    { id: "diagnostics", title: "Diagnostics & About", keywords: ["debug", "log", "version", "license", "about"] },
-    { id: "more", title: "More", keywords: ["commands", "instructions", "updates", "version"] },
-  ];
-
-  const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
-  const search = (q) => {
-    const k = norm(q);
-    if (!k) return [];
-    return index
-      .map((entry) => {
-        const t = norm(entry.title);
-        const rank = t.startsWith(k)
-          ? 0
-          : t.includes(k)
-            ? 1
-            : entry.keywords.some((w) => norm(w).includes(k))
-              ? 2
-              : -1;
-        return rank >= 0 ? { rank, entry } : null;
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.rank - b.rank)
-      .map((x) => x.entry);
-  };
+  const core = window.SachiSettingsCore;
+  const search = (q) => (core ? core.searchSettings(q) : []);
 
   function applyAppearance(prefs) {
     if (!prefs) return;
@@ -312,22 +278,7 @@
             attempt((v) => set("retentionDays", Number(v))),
           ),
           btn("sec", "Export settings JSON", () => {
-            const payload = {
-              theme: prefs.theme,
-              fontSize: prefs.fontSize,
-              callName: prefs.callName,
-              tone: prefs.tone,
-              answerLength: prefs.answerLength,
-              aboutMe: prefs.aboutMe,
-              controlSpeed: prefs.controlSpeed,
-              dictationWaitSeconds: prefs.dictationWaitSeconds,
-              readAloud: prefs.readAloud,
-              quietHoursEnabled: prefs.quietHoursEnabled,
-              quietHoursStart: prefs.quietHoursStart,
-              quietHoursEnd: prefs.quietHoursEnd,
-              retentionDays: prefs.retentionDays,
-              diagnostics: prefs.diagnostics,
-            };
+            const payload = core ? core.extraPrefs(prefs) : {};
             const blob = new Blob([JSON.stringify(payload, null, 2)], {
               type: "application/json",
             });
