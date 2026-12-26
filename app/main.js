@@ -884,6 +884,11 @@ function change(name, value) {
     [
       "language",
       "preferences",
+      "callName",
+      "tone",
+      "answerLength",
+      "aboutMe",
+      "controlSpeed",
       "speed",
       "localVoice",
       "voice",
@@ -3281,8 +3286,8 @@ function connect() {
     localVoice: mode === "chatgpt" && !!config.localVoice,
     language: languageCode(config.language),
     preferences: [
-      languageInstructions(config.language),
       personalizationPrompt(config),
+      languageInstructions(config.language),
       config.preferences,
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",

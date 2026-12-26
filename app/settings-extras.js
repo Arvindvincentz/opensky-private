@@ -93,21 +93,37 @@ function isInQuietHours(config = {}, date = new Date()) {
   return start < end ? now >= start && now < end : now >= start || now < end;
 }
 
+// Matches OpenPhoneUse's AgentPrompt.personal() block so models reliably
+// remember the user's name, tone, answer length, and background.
 function personalizationPrompt(config = {}) {
-  const parts = [];
   const callName =
-    typeof config.callName === "string" ? config.callName.trim() : "";
-  if (callName) parts.push(`Address the user as "${callName}".`);
-  if (config.tone === "casual") parts.push("Use a casual, friendly tone.");
-  else if (config.tone === "formal")
-    parts.push("Use a polite, formal tone.");
-  if (config.answerLength === "short") parts.push("Keep answers concise.");
-  else if (config.answerLength === "detailed")
-    parts.push("Provide thorough, detailed answers.");
+    typeof config.callName === "string" ? config.callName.trim().slice(0, 60) : "";
   const aboutMe =
-    typeof config.aboutMe === "string" ? config.aboutMe.trim() : "";
-  if (aboutMe) parts.push(`About the user: ${aboutMe}`);
-  return parts.join(" ");
+    typeof config.aboutMe === "string"
+      ? config.aboutMe.trim().replace(/\s+/g, " ").slice(0, 1000)
+      : "";
+  const hasAny =
+    callName ||
+    aboutMe ||
+    config.tone === "casual" ||
+    config.tone === "formal" ||
+    config.answerLength === "short" ||
+    config.answerLength === "detailed";
+  if (!hasAny) return "";
+  const lines = ["Personalization:"];
+  if (callName) lines.push(`- Call the user '${callName}'.`);
+  if (config.tone === "casual")
+    lines.push("- Tone: casual and friendly.");
+  else if (config.tone === "formal") lines.push("- Tone: polite.");
+  if (config.answerLength === "short")
+    lines.push("- Answer length: short, only the key point in one or two sentences.");
+  else if (config.answerLength === "detailed")
+    lines.push("- Answer length: thorough: reasons, options, examples and caveats, nothing left out.");
+  else if (config.answerLength === "normal")
+    lines.push("- Answer length: detailed enough, key point first.");
+  if (aboutMe)
+    lines.push(`- What the user told you about themselves: ${aboutMe}`);
+  return lines.join("\n");
 }
 
 const SETTINGS_INDEX = [

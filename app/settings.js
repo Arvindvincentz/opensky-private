@@ -950,7 +950,7 @@ function applyPrefs(next) {
   if (
     !page ||
     recording ||
-    ["instructions", "models", "language"].includes(page)
+    ["instructions", "models", "language", "personal"].includes(page)
   )
     return;
   const top = $("settings").scrollTop;

@@ -230,8 +230,10 @@
             "pri",
             "Save",
             attempt(async () => {
-              await set("callName", nameInput.value.trim());
-              await set("aboutMe", aboutInput.value.trim());
+              const nextName = nameInput.value.trim();
+              const nextAbout = aboutInput.value.trim();
+              await set("callName", nextName);
+              await set("aboutMe", nextAbout);
             }),
           ),
         ];

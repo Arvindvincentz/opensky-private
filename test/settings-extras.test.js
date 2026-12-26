@@ -78,17 +78,19 @@ test("isInQuietHours handles overnight and same-day ranges accurately", () => {
   assert.equal(isInQuietHours(daytime, new Date(2026, 0, 1, 18, 0)), false);
 });
 
-test("personalizationPrompt builds clean instructions from user choices", () => {
+test("personalizationPrompt builds OpenPhoneUse-style Personalization block", () => {
   const prompt = personalizationPrompt({
     callName: "Arvind",
     tone: "casual",
     answerLength: "short",
-    aboutMe: "Windows developer",
+    aboutMe: "Windows\n  developer",
   });
-  assert.match(prompt, /Address the user as "Arvind"\./);
-  assert.match(prompt, /casual, friendly tone/);
-  assert.match(prompt, /Keep answers concise\./);
-  assert.match(prompt, /About the user: Windows developer/);
+  assert.match(prompt, /^Personalization:/);
+  assert.match(prompt, /- Call the user 'Arvind'\./);
+  assert.match(prompt, /- Tone: casual and friendly\./);
+  assert.match(prompt, /- Answer length: short,/);
+  assert.match(prompt, /- What the user told you about themselves: Windows developer/);
+  assert.equal(personalizationPrompt({}), "");
 });
 
 test("searchSettings finds entries by title and keywords", () => {
