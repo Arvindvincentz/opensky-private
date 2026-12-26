@@ -1,0 +1,84 @@
+name: Sync Upstream Main
+
+on:
+  schedule:
+    # Runs every 6 hours (UTC)
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Auto-merge upstream/main into origin/main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout origin/main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_PAT || github.token }}
+
+      - name: Fetch and auto-merge upstream/main
+        env:
+          UPSTREAM_URL: https://github.com/saadkamal/opensky.git
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          BEFORE_SHA="$(git rev-parse HEAD)"
+
+          if git remote get-url upstream >/dev/null 2>&1; then
+            git remote set-url upstream "$UPSTREAM_URL"
+          else
+            git remote add upstream "$UPSTREAM_URL"
+          fi
+
+          git fetch upstream main --tags --prune
+          UPSTREAM_SHA="$(git rev-parse upstream/main)"
+
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            echo "status=up-to-date" >> "$GITHUB_OUTPUT" 2>/dev/null || true
+            {
+              echo "### Upstream Sync Status: \`up-to-date\`"
+              echo "- **origin/main:** \`${BEFORE_SHA:0:7}\`"
+              echo "- **upstream/main:** \`${UPSTREAM_SHA:0:7}\`"
+              echo "- **New commits:** 0"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          NEW_COUNT="$(git rev-list --count HEAD..upstream/main)"
+          LATEST_SUBJECT="$(git log -1 --pretty=%s upstream/main)"
+
+          if ! git merge --no-edit --no-ff -m "chore: merge upstream/main (${UPSTREAM_SHA:0:7})" upstream/main; then
+            git merge --abort || true
+            {
+              echo "### Upstream Sync Status: \`conflict\`"
+              echo "- **origin/main:** \`${BEFORE_SHA:0:7}\`"
+              echo "- **upstream/main:** \`${UPSTREAM_SHA:0:7}\`"
+              echo "- **Incoming commits:** ${NEW_COUNT}"
+              echo "- **Action required:** Manual merge conflict resolution."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          AFTER_SHA="$(git rev-parse HEAD)"
+          git push origin main
+
+          {
+            echo "### Upstream Sync Status: \`merged\`"
+            echo "- **Before:** \`${BEFORE_SHA:0:7}\`"
+            echo "- **After:** \`${AFTER_SHA:0:7}\`"
+            echo "- **upstream/main:** \`${UPSTREAM_SHA:0:7}\`"
+            echo "- **Merged commits:** ${NEW_COUNT}"
+            echo "- **Latest upstream commit:** ${LATEST_SUBJECT}"
+          } >> "$GITHUB_STEP_SUMMARY"
