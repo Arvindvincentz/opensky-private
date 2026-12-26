@@ -231,26 +231,21 @@
           { value: "bf_emma", title: "Emma", detail: "UK Female" },
           { value: "bm_george", title: "George", detail: "UK Male" },
         ];
-        const previewBtn = btn("sec", "Preview voice", async () => {
-          previewBtn.disabled = true;
+        const playSample = async (voice) => {
           status.hidden = false;
+          status.textContent = `Speaking with ${voice}…`;
+          const sample = `Hi${prefs.callName ? " " + prefs.callName : ""}, this is Sachi dive speaking.`;
+          const result = await speak(sample, {
+            ...prefs,
+            readAloud: true,
+            ttsEngine: "kokoro",
+            ttsVoice: voice,
+          });
           status.textContent =
-            (prefs.ttsEngine || "kokoro") === "kokoro"
-              ? "Loading Kokoro-82M voice…"
-              : "Playing system voice…";
-          try {
-            const sample = `Hi${prefs.callName ? " " + prefs.callName : ""}, this is Sachi dive speaking.`;
-            const result = await speak(sample, { ...prefs, readAloud: true });
-            status.textContent =
-              result.mode === "kokoro"
-                ? `Played with Kokoro-82M (${prefs.ttsVoice || "af_heart"}).`
-                : `Fallback to system voice${result.error ? ": " + result.error : "."}`;
-          } catch (err) {
-            status.textContent = err?.message || "Preview failed.";
-          } finally {
-            previewBtn.disabled = false;
-          }
-        });
+            result.mode === "kokoro"
+              ? `Active voice: ${voice} (Kokoro-82M)`
+              : `Fallback to system voice${result.error ? ": " + result.error : "."}`;
+        };
         return [
           toggles(
             "Read answers aloud",
@@ -276,9 +271,11 @@
               "Kokoro voice",
               voiceOptions,
               prefs.ttsVoice || "af_heart",
-              attempt((v) => set("ttsVoice", v)),
+              attempt(async (v) => {
+                await set("ttsVoice", v);
+                await playSample(v);
+              }),
             ),
-          previewBtn,
           status,
           choices(
             "Dictation wait time",
