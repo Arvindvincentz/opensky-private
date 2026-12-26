@@ -1,86 +1,67 @@
-// Local Kokoro-82M TTS wrapper using kokoro-js (ONNX in Node/Electron).
-// Lazy-loads the model on first synthesize() call and caches it in memory.
-
-const { KOKORO_VOICES, TTS_VOICES: VOICE_IDS } = require("./settings-extras");
-
-const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
-
-function normalizeVoice(voice) {
-  return VOICE_IDS.includes(voice) ? voice : "af_heart";
-}
-
-// Encodes mono Float32Array PCM samples (-1..1) into a standard 16-bit WAV Buffer.
-function encodeWav(samples, sampleRate = 24000) {
-  const length = samples.length;
-  const buffer = Buffer.alloc(44 + length * 2);
-  buffer.write("RIFF", 0);
-  buffer.writeUInt32LE(36 + length * 2, 4);
-  buffer.write("WAVE", 8);
-  buffer.write("fmt ", 12);
-  buffer.writeUInt32LE(16, 16); // PCM chunk size
-  buffer.writeUInt16LE(1, 20); // PCM format
-  buffer.writeUInt16LE(1, 22); // mono
-  buffer.writeUInt32LE(sampleRate, 24);
-  buffer.writeUInt32LE(sampleRate * 2, 28); // byte rate
-  buffer.writeUInt16LE(2, 32); // block align
-  buffer.writeUInt16LE(16, 34); // bits per sample
-  buffer.write("data", 36);
-  buffer.writeUInt32LE(length * 2, 40);
-  for (let i = 0; i < length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
-    buffer.writeInt16LE(s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff), 44 + i * 2);
-  }
-  return buffer;
-}
+// Non-blocking Local Kokoro-82M TTS client backed by a dedicated Worker thread.
+// Keeps Electron's main thread responsive during neural speech synthesis.
+const path = require("node:path");
+const { Worker } = require("node:worker_threads");
+const shared = require("./tts-shared");
 
 class LocalKokoroTTS {
   constructor() {
-    this._instance = null;
-    this._loading = null;
+    this._worker = null;
+    this._nextId = 1;
+    this._pending = new Map();
+  }
+
+  _ensureWorker() {
+    if (this._worker) return this._worker;
+    const worker = new Worker(path.join(__dirname, "tts-worker.js"));
+    worker.on("message", (msg) => {
+      const entry = this._pending.get(msg?.id);
+      if (!entry) return;
+      this._pending.delete(msg.id);
+      if (msg.ok) entry.resolve(msg);
+      else entry.reject(Error(msg.error || "Kokoro TTS worker error."));
+    });
+    worker.on("error", (err) => {
+      for (const entry of this._pending.values()) entry.reject(err);
+      this._pending.clear();
+      this._worker = null;
+    });
+    worker.on("exit", () => {
+      for (const entry of this._pending.values())
+        entry.reject(Error("Kokoro TTS worker exited."));
+      this._pending.clear();
+      this._worker = null;
+    });
+    worker.unref?.();
+    this._worker = worker;
+    return worker;
+  }
+
+  _call(payload) {
+    const worker = this._ensureWorker();
+    const id = this._nextId++;
+    return new Promise((resolve, reject) => {
+      this._pending.set(id, { resolve, reject });
+      worker.postMessage({ id, ...payload });
+    });
   }
 
   async ensureLoaded() {
-    if (this._instance) return this._instance;
-    if (!this._loading) {
-      this._loading = (async () => {
-        const { KokoroTTS } = require("kokoro-js");
-        const instance = await KokoroTTS.from_pretrained(MODEL_ID, {
-          dtype: "q8",
-        });
-        this._instance = instance;
-        return instance;
-      })().catch((err) => {
-        this._loading = null;
-        throw err;
-      });
-    }
-    return this._loading;
+    await this._call({ type: "warm" });
   }
 
   async synthesize(text, voice = "af_heart") {
-    const clean = String(text || "").trim().slice(0, 800);
-    if (!clean) throw Error("No text to speak.");
-    const picked = normalizeVoice(voice);
-    const tts = await this.ensureLoaded();
-    const audio = await tts.generate(clean, { voice: picked });
-    const samples = audio.audio;
-    const sampleRate = audio.sampling_rate || 24000;
-    const wav = encodeWav(samples, sampleRate);
+    const res = await this._call({ type: "synthesize", text, voice });
     return {
-      wavBytes: new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength),
-      wavBase64: wav.toString("base64"),
-      mimeType: "audio/wav",
-      voice: picked,
-      sampleRate,
+      wavBytes: new Uint8Array(res.arrayBuffer),
+      mimeType: res.mimeType || "audio/wav",
+      voice: res.voice,
+      sampleRate: res.sampleRate,
     };
   }
 }
 
 module.exports = {
-  MODEL_ID,
-  KOKORO_VOICES,
-  VOICE_IDS,
-  normalizeVoice,
-  encodeWav,
+  ...shared,
   LocalKokoroTTS,
 };

@@ -3229,6 +3229,8 @@ function connect() {
   // Only when a request is on its way. While somebody is still talking, the
   // bar stays, with Stop in reach.
   function prepare() {
+    // Keep the floating bar visible while working on Windows instead of hiding it for seconds.
+    if (process.platform === "win32") return;
     if (!reviewing() && visibility.park()) {
       presence?.setToolTip(voice ? listeningTip() : tr("Opensky · Working"));
       // A button's name shows below it, in a window of its own. Hyprland fades
