@@ -382,10 +382,19 @@
     }
   }
 
+  function cancelSystemSpeech() {
+    if (
+      typeof window.speechSynthesis !== "undefined" &&
+      (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+    ) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
   function speakSystem(text, prefs) {
     if (typeof window.speechSynthesis === "undefined") return "none";
     try {
-      window.speechSynthesis.cancel();
+      cancelSystemSpeech();
       const utter = new SpeechSynthesisUtterance(String(text));
       if (prefs.language && prefs.language !== "auto") utter.lang = prefs.language;
       window.speechSynthesis.speak(utter);
@@ -518,7 +527,7 @@
       if (!clean.startsWith(streamSpokenPrefix)) {
         streamSeq = ++speakSeq;
         stopActiveAudio();
-        window.speechSynthesis?.cancel?.();
+        cancelSystemSpeech();
         resetStream();
       }
       streamVoice = voice;
@@ -558,7 +567,7 @@
     const seq = ++speakSeq;
     streamSeq = seq;
     stopActiveAudio();
-    window.speechSynthesis?.cancel?.();
+    cancelSystemSpeech();
 
     let error = "";
     if ((prefs.ttsEngine || "system") === "kokoro" && typeof sky !== "undefined") {
