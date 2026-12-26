@@ -1,19 +1,9 @@
 // Local Kokoro-82M TTS wrapper using kokoro-js (ONNX in Node/Electron).
 // Lazy-loads the model on first synthesize() call and caches it in memory.
 
+const { KOKORO_VOICES, TTS_VOICES: VOICE_IDS } = require("./settings-extras");
+
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
-
-const KOKORO_VOICES = [
-  { id: "af_heart", label: "Heart (US Female)" },
-  { id: "af_bella", label: "Bella (US Female)" },
-  { id: "af_sky", label: "Sky (US Female)" },
-  { id: "am_adam", label: "Adam (US Male)" },
-  { id: "am_michael", label: "Michael (US Male)" },
-  { id: "bf_emma", label: "Emma (UK Female)" },
-  { id: "bm_george", label: "George (UK Male)" },
-];
-
-const VOICE_IDS = KOKORO_VOICES.map((v) => v.id);
 
 function normalizeVoice(voice) {
   return VOICE_IDS.includes(voice) ? voice : "af_heart";

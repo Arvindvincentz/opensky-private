@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const {
   KOKORO_VOICES,
   VOICE_IDS,
@@ -7,9 +9,13 @@ const {
   encodeWav,
 } = require("../app/tts");
 
-test("KOKORO_VOICES contains valid unique ids and normalizeVoice falls back safely", () => {
-  assert.ok(KOKORO_VOICES.length >= 4);
+test("KOKORO_VOICES contains 28 unique English voices all present on disk", () => {
+  assert.equal(KOKORO_VOICES.length, 28);
   assert.equal(new Set(VOICE_IDS).size, VOICE_IDS.length);
+  const voiceDir = path.join(__dirname, "../node_modules/kokoro-js/voices");
+  for (const id of VOICE_IDS) {
+    assert.ok(fs.existsSync(path.join(voiceDir, `${id}.bin`)), `Missing ${id}.bin`);
+  }
   assert.equal(normalizeVoice("af_bella"), "af_bella");
   assert.equal(normalizeVoice("unknown_voice"), "af_heart");
   assert.equal(normalizeVoice(undefined), "af_heart");

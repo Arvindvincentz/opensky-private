@@ -221,19 +221,16 @@
       },
       voiceExtras() {
         const prefs = api.prefs;
-        const status = h("p.tip", { hidden: true });
-        const voiceOptions = [
-          { value: "af_heart", title: "Heart", detail: "US Female" },
-          { value: "af_bella", title: "Bella", detail: "US Female" },
-          { value: "af_sky", title: "Sky", detail: "US Female" },
-          { value: "am_adam", title: "Adam", detail: "US Male" },
-          { value: "am_michael", title: "Michael", detail: "US Male" },
-          { value: "bf_emma", title: "Emma", detail: "UK Female" },
-          { value: "bm_george", title: "George", detail: "UK Male" },
-        ];
+        const status = h("p.tip", { hidden: !lastTtsStatus }, lastTtsStatus);
+        const voiceOptions = (core?.KOKORO_VOICES || []).map((v) => ({
+          value: v.id,
+          title: v.label,
+          detail: v.detail,
+        }));
         const playSample = async (voice) => {
+          lastTtsStatus = `Loading ${voice} (Kokoro-82M)…`;
           status.hidden = false;
-          status.textContent = `Speaking with ${voice}…`;
+          status.textContent = lastTtsStatus;
           const sample = `Hi${prefs.callName ? " " + prefs.callName : ""}, this is Sachi dive speaking.`;
           const result = await speak(sample, {
             ...prefs,
@@ -241,10 +238,13 @@
             ttsEngine: "kokoro",
             ttsVoice: voice,
           });
-          status.textContent =
+          if (result.cancelled) return;
+          lastTtsStatus =
             result.mode === "kokoro"
               ? `Active voice: ${voice} (Kokoro-82M)`
               : `Fallback to system voice${result.error ? ": " + result.error : "."}`;
+          status.hidden = false;
+          status.textContent = lastTtsStatus;
         };
         return [
           toggles(
@@ -271,9 +271,10 @@
               "Kokoro voice",
               voiceOptions,
               prefs.ttsVoice || "af_heart",
-              attempt(async (v) => {
-                await set("ttsVoice", v);
-                await playSample(v);
+              attempt((v) => {
+                // Play immediately and save in parallel so switching feels snappy.
+                playSample(v);
+                return set("ttsVoice", v);
               }),
             ),
           status,
@@ -357,6 +358,30 @@
   }
 
   let activeAudio = null;
+  let activeUrl = null;
+  let speakSeq = 0;
+  let lastTtsStatus = "";
+  const audioCache = new Map();
+
+  function base64ToBlobUrl(wavBase64, mimeType = "audio/wav") {
+    const binary = atob(wavBase64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+  }
+
+  function stopActiveAudio() {
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio.src = "";
+      activeAudio = null;
+    }
+    if (activeUrl) {
+      URL.revokeObjectURL(activeUrl);
+      activeUrl = null;
+    }
+  }
+
   function speakSystem(text, prefs) {
     if (typeof window.speechSynthesis === "undefined") return "none";
     try {
@@ -369,27 +394,50 @@
       return "none";
     }
   }
+
   async function speak(text, prefs) {
     if (!prefs?.readAloud || !text) return { mode: "none" };
-    if (activeAudio) {
-      activeAudio.pause();
-      activeAudio = null;
-    }
+    const seq = ++speakSeq;
+    stopActiveAudio();
+    window.speechSynthesis?.cancel?.();
+
+    const voice = prefs.ttsVoice || "af_heart";
+    const cacheKey = `${voice}\0${text}`;
     let error = "";
     if ((prefs.ttsEngine || "kokoro") === "kokoro" && typeof sky !== "undefined") {
       try {
-        const res = await sky.invoke("tts", String(text), prefs.ttsVoice || "af_heart");
+        let res = audioCache.get(cacheKey);
+        if (!res) {
+          res = await sky.invoke("tts", String(text), voice);
+          if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
+          if (res?.ok && res.wavBase64) {
+            if (audioCache.size > 40) audioCache.clear();
+            audioCache.set(cacheKey, res);
+          }
+        }
+        if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
         if (res?.ok && res.wavBase64) {
-          const audio = new Audio(`data:${res.mimeType || "audio/wav"};base64,${res.wavBase64}`);
+          // Use blob: URL instead of data: URL to satisfy bar.html CSP (media-src 'self' blob:).
+          const url = base64ToBlobUrl(res.wavBase64, res.mimeType || "audio/wav");
+          const audio = new Audio(url);
+          activeUrl = url;
           activeAudio = audio;
+          audio.onended = () => {
+            if (activeUrl === url) {
+              URL.revokeObjectURL(url);
+              activeUrl = null;
+            }
+          };
           await audio.play();
           return { mode: "kokoro" };
         }
         error = res?.error || "Kokoro returned no audio.";
       } catch (err) {
+        if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
         error = err?.message || String(err);
       }
     }
+    if (seq !== speakSeq) return { mode: "cancelled", cancelled: true };
     return { mode: speakSystem(text, prefs), error };
   }
 
