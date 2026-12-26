@@ -62,7 +62,7 @@ const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
-const { extraPrefs, personalizationPrompt, controlSpeedScale, isInQuietHours } = require("./settings-extras");
+const { extraPrefs, personalizationPrompt, controlSpeedScale, isInQuietHours, terminalInstructions, extractTerminalMarker } = require("./settings-extras");
 const {
   ready,
   whisperReady,
@@ -900,6 +900,7 @@ function change(name, value) {
       "voice",
       "shareControls",
       "oneWindow",
+      "terminalAccess",
     ].includes(name)
   )
     stop();
@@ -1978,7 +1979,7 @@ function listeningTip() {
 // Ran without the AI.
 const ranHere = (request) =>
   !!request && (request.number !== undefined || isWorkflow(request.text));
-function finish(message, kind = "done") {
+function finish(message, kind = "done", fromTerminal = false) {
   clearThinkingBar();
   if (guard.unverified || guard.unverifiedClick) {
     kind = "notice";
@@ -2019,6 +2020,18 @@ function finish(message, kind = "done") {
   placed = undefined;
   busy = false;
   if (holding === "interrupted") holding = "clicked";
+  if (kind === "reply" && !fromTerminal) {
+    const marker = extractTerminalMarker(message);
+    if (marker) {
+      ui("busy", false);
+      if (!voice) {
+        if (!numbers.active) globalShortcut.unregister("Escape");
+        releaseScreen();
+      }
+      void runTerminalCommand(marker);
+      return;
+    }
+  }
   end(kind, message);
   ui("busy", false);
   if (!voice) {
@@ -3297,6 +3310,7 @@ function connect() {
     preferences: [
       languageInstructions(config.language),
       personalizationPrompt(config),
+      terminalInstructions(config),
       config.preferences,
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
@@ -4010,17 +4024,17 @@ async function runTerminalCommand(term) {
     if (token !== epoch || signal.aborted || result?.aborted) return;
     if (result?.timedOut) {
       const out = (result.output || "").trim();
-      return finish(out ? `Timed out.\n${out}` : "Timed out.", "reply");
+      return finish(out ? `Timed out.\n${out}` : "Timed out.", "reply", true);
     }
     const out = (result?.output || "").trim() || "(no output)";
     const msg =
       result?.exitCode && result.exitCode !== 0
         ? `Exit ${result.exitCode}\n${out}`
         : out;
-    finish(msg, "reply");
+    finish(msg, "reply", true);
   } catch (error) {
     if (token !== epoch || signal.aborted) return;
-    finish(error?.message || "Command failed.", "reply");
+    finish(error?.message || "Command failed.", "reply", true);
   } finally {
     if (terminalAbort === controller) terminalAbort = null;
   }

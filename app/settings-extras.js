@@ -204,6 +204,27 @@ function searchSettings(query) {
     .map((x) => x.entry);
 }
 
+const TERMINAL_MARKER_RE = /\[\[TERMINAL:\s*([^\r\n]+?)\s*\]\]/;
+
+function terminalInstructions(config = {}) {
+  if (config && config.terminalAccess) {
+    return [
+      "Terminal access is **enabled** on this computer. Do NOT claim you lack terminal access.",
+      "To run a shell command (PowerShell on Windows, `/bin/sh` on macOS/Linux), reply with a single line: `[[TERMINAL: <command>]]`",
+      "Safety policy: `readonly` inspection commands run directly, `confirm` commands ask the user for approval first, and `blocked` destructive commands are always refused.",
+    ].join("\n");
+  }
+  return "Terminal access is currently off. You can enable it in Settings → Behavior & Safety → Terminal access.";
+}
+
+function extractTerminalMarker(text) {
+  if (typeof text !== "string") return null;
+  const match = TERMINAL_MARKER_RE.exec(text);
+  if (!match) return null;
+  const command = match[1].trim();
+  return command ? { command } : null;
+}
+
 const api = {
   THEME_MODES,
   FONT_SIZES,
@@ -224,6 +245,8 @@ const api = {
   personalizationPrompt,
   greetingPreview,
   searchSettings,
+  terminalInstructions,
+  extractTerminalMarker,
 };
 
 if (typeof module !== "undefined") module.exports = api;

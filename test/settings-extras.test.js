@@ -11,6 +11,8 @@ const {
   personalizationPrompt,
   greetingPreview,
   searchSettings,
+  terminalInstructions,
+  extractTerminalMarker,
 } = require("../app/settings-extras");
 
 test("extraPrefs provides safe defaults for empty or invalid config", () => {
@@ -241,4 +243,48 @@ test("groupMain renders search bar and all 4 grouped cards including show/startA
     global.window = prevWindow;
     global.document = prevDocument;
   }
+});
+
+test("terminalInstructions reflects terminalAccess enabled and disabled states", () => {
+  const enabled = terminalInstructions({ terminalAccess: true });
+  assert.match(enabled, /enabled/i);
+  assert.match(enabled, /Do NOT claim you lack terminal access/i);
+  assert.match(enabled, /\[\[TERMINAL: <command>\]\]/);
+  assert.match(enabled, /PowerShell/);
+  assert.match(enabled, /\/bin\/sh/);
+  assert.match(enabled, /readonly/);
+  assert.match(enabled, /confirm/);
+  assert.match(enabled, /blocked/);
+
+  const disabled = terminalInstructions({ terminalAccess: false });
+  assert.match(disabled, /off/i);
+  assert.match(disabled, /Settings → Behavior & Safety → Terminal access/);
+  assert.doesNotMatch(disabled, /\[\[TERMINAL:/);
+
+  assert.equal(terminalInstructions({}), disabled);
+  assert.equal(terminalInstructions(), disabled);
+});
+
+test("extractTerminalMarker parses valid markers and rejects invalid inputs", () => {
+  assert.deepEqual(extractTerminalMarker("[[TERMINAL: ls -la]]"), {
+    command: "ls -la",
+  });
+  assert.deepEqual(
+    extractTerminalMarker("Sure, checking now.\n[[TERMINAL: Get-Process]]\nDone."),
+    { command: "Get-Process" },
+  );
+  assert.deepEqual(extractTerminalMarker("[[TERMINAL:   git status   ]]"), {
+    command: "git status",
+  });
+  assert.deepEqual(extractTerminalMarker("[[TERMINAL: echo [ok] && pwd]]"), {
+    command: "echo [ok] && pwd",
+  });
+  assert.equal(extractTerminalMarker("[[TERMINAL: ]]"), null);
+  assert.equal(extractTerminalMarker("[[TERMINAL:]]"), null);
+  assert.equal(extractTerminalMarker("[[TERMINAL: echo a\necho b]]"), null);
+  assert.equal(extractTerminalMarker("No marker here."), null);
+  assert.equal(extractTerminalMarker(null), null);
+  assert.equal(extractTerminalMarker(undefined), null);
+  assert.equal(extractTerminalMarker(123), null);
+  assert.equal(extractTerminalMarker({}), null);
 });
