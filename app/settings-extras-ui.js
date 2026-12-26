@@ -354,8 +354,20 @@
     };
   }
 
+  function speak(text, prefs) {
+    if (!prefs?.readAloud || !text || typeof window.speechSynthesis === "undefined")
+      return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(String(text));
+      if (prefs.language && prefs.language !== "auto") utter.lang = prefs.language;
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  }
+
   window.SachiSettingsExtras = {
     applyAppearance,
+    speak,
     mainRows,
     titles,
     buildPages,

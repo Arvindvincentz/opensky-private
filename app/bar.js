@@ -144,6 +144,8 @@ function show(next, text = "") {
   hint = "";
   if (!["idle", "listening"].includes(next)) closeSheet();
   announce(next === "listening" ? tr("Listening") : text);
+  if (next === "done" && text && prefs?.readAloud)
+    window.SachiSettingsExtras?.speak?.(text, prefs);
   refresh();
 }
 let updateRequest;

@@ -61,7 +61,7 @@ const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
-const { extraPrefs } = require("./settings-extras");
+const { extraPrefs, personalizationPrompt, controlSpeedScale, isInQuietHours } = require("./settings-extras");
 const {
   ready,
   whisperReady,
@@ -788,7 +788,8 @@ let updateProgress = "";
 // update that’s waiting.
 let quietOpen = false;
 function tellNews() {
-  if (waylandOnly || !config.onboarded || setup?.active) return;
+  if (waylandOnly || !config.onboarded || setup?.active || isInQuietHours(config))
+    return;
   // They’ve read enough when setup closes. It waits for the next time.
   if (quietOpen) return void (quietOpen = false);
   if (config.asksLess === false)
@@ -3145,7 +3146,10 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       // On X11, Opensky's own keys count as use too.
       hand.at = performance.now();
     }
-    if (!localOnly) await delay(config.slow ? 250 : 55);
+    if (!localOnly)
+      await delay(
+        Math.round((config.slow ? 250 : 55) * controlSpeedScale(config)),
+      );
     await verify();
     if (
       split &&
@@ -3278,6 +3282,7 @@ function connect() {
     language: languageCode(config.language),
     preferences: [
       languageInstructions(config.language),
+      personalizationPrompt(config),
       config.preferences,
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
