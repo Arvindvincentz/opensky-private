@@ -175,7 +175,9 @@ test("Windows rejects stale, missing and ambiguous hits before invoking", async 
     const result = child.adapter.press(target);
     child.send(response);
     child.close();
-    assert.equal(await result, false);
+    // Only in the same window can the button be looked for again.
+    const gone = response.window === window;
+    assert.equal(await result, gone ? "changed" : false);
     assert.equal(child.lines.length, 1);
   }
 });
@@ -302,8 +304,8 @@ test("a matching Windows button without InvokePattern needs a pointer, never an 
   for (const [view, expected] of [
     [reply, "pointer"],
     [{ ...reply, window: "f".repeat(64) }, false],
-    [{ ...reply, controls: [{ ...control, x: control.x + 1 }] }, false],
-    [{ ...reply, controls: [] }, false],
+    [{ ...reply, controls: [{ ...control, x: control.x + 1 }] }, "changed"],
+    [{ ...reply, controls: [] }, "changed"],
     [{ ...reply, pointerOnly: "true" }, false],
   ]) {
     const child = bridge();
@@ -888,6 +890,25 @@ test(
   },
 );
 
+// On a slow computer the first look at an app took longer than an answer may,
+// because Windows only then loaded what reads apps.
+test(
+  "Windows has loaded what reads apps once the real helper is ready",
+  { skip: process.platform !== "win32", timeout: 30000 },
+  async (t) => {
+    let child;
+    const adapter = createKeys((...args) => (child = spawn(...args)));
+    t.after(() => adapter.dispose());
+    assert.equal(await adapter.warm(), true);
+    const { stdout } = spawnSync(
+      "tasklist",
+      ["/m", "UIAutomationCore.dll", "/fi", "PID eq " + child.pid, "/nh"],
+      { encoding: "utf8", timeout: 15_000 },
+    );
+    assert.match(stdout, new RegExp("\\b" + child.pid + "\\b"));
+  },
+);
+
 test(
   "Windows Stop releases the real keyboard helper during and after warmup",
   { skip: process.platform !== "win32", timeout: 30000 },
@@ -902,10 +923,15 @@ test(
     const access = new Access(null, undefined, new Access(adapter));
     for (const ready of [false, true]) {
       // Warming the reader never asks about an actual desktop window.
-      access.warm();
+      // Wait for the helper's own answer, not the next stdout chunk: the
+      // reply can already have arrived before this test starts listening.
+      const warming = access.warm();
       const child = children.at(-1);
+      // The helper unrefs itself so it cannot keep Opensky alive. After it
+      // has answered, that can empty the event loop before Stop's close.
+      child.ref();
       const closed = once(child, "close");
-      if (ready) await once(child.stdout, "data");
+      if (ready) assert.equal(await warming, true);
       access.close({ keepWarm: true });
       assert.equal(child.killed, false);
       access.close();
