@@ -204,6 +204,54 @@ test("the name of a file or a message in a list is not a command", () => {
   }
 });
 
+test("a headline, a help page or an old order is not a command", () => {
+  const link = (name) => ({ name, role: "link" });
+  const read = `Pill designed to remove radioactive metals tolerated in first human trial
+    Lebanon warns of a dangerous escalation after a strike kills a commander in Beirut
+    中国为大学建立官方通道，学生可以允许访问谷歌、维基百科等网站
+    Wissen`;
+  for (const name of read.split(/\n\s*/)) {
+    // The words alone don’t ask, but the AI still has to call it harmless.
+    assert.equal(cost(click("none"), { item: link(name) }), null, name);
+    assert.ok(cost(click(), { item: link(name) }), name);
+    assert.equal(cost(click("pay"), { item: link(name) }), "pay", name);
+    // On a button they count, however long it is.
+    assert.ok(cost(click("none"), { item: item(name) }), name);
+  }
+  // A long link can still be a button in disguise.
+  for (const [name, kind] of [
+    ["Delete my account and everything I have ever saved in it", "delete"],
+    ["Yes, delete my account and everything I have saved in it", "delete"],
+    ["Mein Konto und alles, was ich darin gespeichert habe, endgültig löschen"],
+    ["このアカウントと保存したすべてのデータを完全に削除する"],
+    ["Delete"],
+    ["Buy now", "pay"],
+  ])
+    assert.equal(
+      cost(click("none"), { item: link(name) }),
+      kind || "delete",
+      name,
+    );
+  const quiet = `How to delete a page in Word · Why buy from us · Learn how to send files
+    Do not sell or share my personal information · Payment methods · Payment history
+    Track order · Your order · Sort order · Address Book · Writing a book
+    Was wir wissen · Startseite Wissen · 支付方式 · 付款記錄 · 购买记录 · 移动版 · 中国移动
+    購入履歴 · 注文履歴 · お支払い方法 · 주문 내역 · 결제 수단 · 구매후기 · 게시판
+    내보내기 · PDF로 내보내기 · 뒤로 이동 · 이동통신`;
+  for (const name of quiet.split(/ · |\n\s*/))
+    assert.equal(cost(click("none"), { item: item(name) }), null, name);
+  const costly = `pay: Order · Order now · Place your order · Book · Book a table · Pay
+    pay: Request to book · Make a payment · 支付 · 立即购买 · 購入する · 注文する · 주문하기 · 결제하기
+    delete: Wissen · iPhone wissen · Alles wissen · Wis alles
+    send: 보내기 · 게시 · 게시하기 · 送信
+    move: 이동 · 휴지통으로 이동 · 移动 · 移动到“图片” · 移動`;
+  for (const line of costly.split("\n")) {
+    const [kind, names] = line.trim().split(": ");
+    for (const name of names.split(" · "))
+      assert.equal(cost(click("none"), { item: item(name) }), kind, name);
+  }
+});
+
 test("ordinary clicks and typing don’t ask", () => {
   for (const name of [
     "Search",
@@ -443,6 +491,11 @@ test("only a whole “Allow” allows, and no is easy", () => {
     "Stop.",
     "¡Para!",
     "停止",
+    "Stop, please.",
+    "Hey Opensky, stop",
+    "No, no, no!",
+    "Cancel, please.",
+    "Please don't.",
   ])
     assert.equal(spokenAnswer(text, words), false, text);
   for (const text of [
@@ -452,6 +505,11 @@ test("only a whole “Allow” allows, and no is easy", () => {
     "don't allow",
     "yes",
     "a loud",
+    "Allow, please",
+    "Please allow",
+    "Allow, allow",
+    "Hey Opensky, allow",
+    "No, allow",
   ])
     assert.notEqual(spokenAnswer(text, words), true, text);
   assert.equal(spokenAnswer("허용", { yes: "허용", no: "취소" }), true);

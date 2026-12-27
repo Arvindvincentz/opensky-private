@@ -448,6 +448,22 @@ test("reading Windows buttons starts one ready-made program", () => {
   assert.doesNotMatch(String(code), /powershell|Add-Type|csc\.exe/i);
 });
 
+// Windows and antivirus programs show these details when they ask about a file.
+test(
+  "the Windows helper says who made it, like Opensky.exe",
+  { skip: process.platform !== "win32" },
+  () => {
+    const details = fs.readFileSync(helper).toString("utf16le");
+    const { author, productName } = require("../package.json");
+    for (const [name, value] of [
+      ["CompanyName", author],
+      ["ProductName", productName],
+      ["LegalCopyright", "Copyright © 2026 " + author],
+    ])
+      assert.match(details, new RegExp(`${name}\\0+${value}\\0`), name);
+  },
+);
+
 // The real program, but it never gets to look at a window.
 test(
   "the Windows helper says it's ready and refuses an unknown caller",

@@ -32,6 +32,7 @@ const {
   portalSource,
   needsX11Relaunch,
   relaunchX11,
+  hyprlandScale,
 } = require("./gnome");
 // Electron selects its display platform before running this file. Relaunch
 // before loading providers or taking the single-instance lock so both the
@@ -252,6 +253,12 @@ const shortcuts = new LocalCommands();
 // GNOME does the same through its desktop portal.
 const compositor = Boolean(driver.hypr || driver.gnome);
 const providerEnv = takeProviderEnvironment(process.env);
+const drawnAt =
+  linux &&
+  process.argv.includes("--ozone-platform=x11") &&
+  hyprlandScale(process.env);
+if (drawnAt && !app.commandLine.hasSwitch("force-device-scale-factor"))
+  app.commandLine.appendSwitch("force-device-scale-factor", String(drawnAt));
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
 let bar,
@@ -3297,6 +3304,7 @@ function connect() {
     ...(mode === "here"
       ? {
           server: () => onDevice.start(),
+          restart: (url) => onDevice.server.restart(url),
           pace: privatePace,
           smaller: (frame) =>
             jpeg(nativeImage.createFromDataURL(frame), 78, 1024),
@@ -4315,6 +4323,7 @@ else
     if (windows) bar.on("moved", trimBar);
     bar.webContents.on("before-input-event", (_, input) => barTyped(input));
     bar.setBounds(layout.place(primary().workArea, null));
+    trimBar();
     driver.steady?.().catch(() => {});
     if (mac)
       systemPreferences.subscribeWorkspaceNotification(
@@ -4378,7 +4387,9 @@ else
         open();
       }
     };
-    hotkey = new Hotkey(globalShortcut, toggle);
+    hotkey = new Hotkey(globalShortcut, toggle, {
+      needsShift: driver.needsShift,
+    });
     // GNOME and the Wayland-only mode set their shortcut in the desktop.
     if (!driver.gnome && !waylandOnly)
       hotkey.start(config.shortcut).then((value) => {
