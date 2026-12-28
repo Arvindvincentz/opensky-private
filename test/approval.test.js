@@ -369,6 +369,104 @@ test("Return runs commands in a terminal and sends in a chat", () => {
   );
 });
 
+test("Return runs commands in every JetBrains editor on Windows", () => {
+  const platform = "win32";
+  for (const id of [
+    "idea64.exe",
+    "pycharm64.exe",
+    "webstorm64.exe",
+    "rider64.exe",
+    "goland64.exe",
+    "clion64.exe",
+    "phpstorm64.exe",
+    "rubymine64.exe",
+    "rustrover64.exe",
+    "rustrover.exe",
+    "datagrip64.exe",
+  ]) {
+    const app = { id, name: id };
+    for (const effect of ["none", "send", "agree"])
+      for (const step of [
+        press("enter", effect),
+        press("ctrl+v", effect),
+        { action: "type", text: "ls\n", effect },
+      ]) {
+        const kind = cost(step, { app, platform });
+        assert.equal(kind, "run", [id, step.text, effect].join(" "));
+        assert.equal(needsHand(step, kind), true);
+      }
+  }
+  // Another program with such a word in its name isn't an editor.
+  for (const id of ["goland-helper.exe", "strider64.exe"])
+    assert.equal(
+      cost(press("enter", "none"), { app: { id, name: id }, platform }),
+      null,
+      id,
+    );
+});
+
+test("Return runs commands in other terminals and in editors that have one", () => {
+  for (const [platform, ids] of [
+    [
+      "win32",
+      [
+        "powershell_ise.exe",
+        "ConEmu64.exe",
+        "MobaXterm.exe",
+        "MobaXterm_Personal_26.7.exe",
+        "Termius.exe",
+        "SecureCRT.exe",
+        "Xshell.exe",
+        "ttermpro.exe",
+        "Wave.exe",
+        "studio64.exe",
+        "dataspell64.exe",
+        "Kiro.exe",
+        "Antigravity.exe",
+        "Antigravity IDE.exe",
+        "Trae.exe",
+      ],
+    ],
+    [
+      "darwin",
+      [
+        "com.termius-dmg.mac",
+        "com.termius.mac",
+        "com.vandyke.SecureCRT",
+        "dev.commandline.waveterm",
+        "com.cmuxterm.app",
+        "com.google.android.studio",
+        "com.google.android.studio-EAP",
+        "dev.kiro.desktop",
+        "com.google.antigravity",
+        "com.google.antigravity-ide",
+        "com.trae.app",
+        "cn.trae.app",
+      ],
+    ],
+  ])
+    for (const id of ids)
+      for (const step of [
+        press("enter", "none"),
+        press("primary+v", "none"),
+        { action: "type", text: "ls\n", effect: "none" },
+      ]) {
+        const kind = cost(step, { app: { id, name: id }, platform });
+        assert.equal(kind, "run", id + " " + step.text);
+        assert.equal(needsHand(step, kind), true);
+      }
+  // Words that only look alike.
+  for (const id of [
+    "LM Studio.exe",
+    "Shockwave.exe",
+    "Microwave.exe",
+    "Portrae.exe",
+    "com.example.studio",
+    "com.apple.Notes",
+  ])
+    assert.equal(cost(press("enter", "none"), { app: { id, name: id } }), null);
+});
+
 test("keys that delete files ask on each system", () => {
   const explorer = { id: "explorer.exe", name: "explorer" };
   assert.equal(cost(press("primary+backspace"), { app: browser }), "delete");

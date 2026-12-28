@@ -121,6 +121,7 @@ const { Updates } = require("./updates");
 const { permissions, requestMicrophone, OldAccess } = require("./permissions");
 const { compact, BarBounds, trim, watchDisplays } = require("./bar-bounds");
 const {
+  Redraw,
   Visibility,
   coverage,
   everywhere,
@@ -201,14 +202,20 @@ const provider = () =>
 // The choice may have been saved before this AI stopped getting names.
 const namesShared = () =>
   config.shareControls === true && sharesNames(provider());
+// Whether each of ChatGPT's models takes sound, as its own list last said.
+let chatEars = new Map();
+function heardBy(models) {
+  chatEars = new Map(models.map((m) => [m.id, m.audio]));
+  return models;
+}
 let auth;
 async function account(login) {
   auth?.close("Sign-in cancelled.");
   const client = (auth = new Server());
   try {
     const list = async () =>
-      codexModels((await client.request("model/list")).data);
-    if (await client.account()) return await list();
+      heardBy(codexModels((await client.request("model/list")).data));
+    if (await client.account(login)) return await list();
     if (!login) return [];
     const { authUrl, loginId } = await client.request("account/login/start", {
       type: "chatgpt",
@@ -588,6 +595,10 @@ const guard = new Guard({
   scope: windowOnly,
   scrollChanged: scrollCheck(nativeImage),
   lag: windows ? pictureLag : 0,
+  barWas: () =>
+    performance.now() - visibility.left < 1000
+      ? coverage(bar.getBounds(), shared())
+      : null,
   multiple,
   oneStep: () => provider() === "here",
   area: sharedArea,
@@ -933,6 +944,7 @@ function settings() {
     customBaseUrl: config.customBaseUrl || "",
     // Who turns speech into text: this computer or the AI itself.
     hears: hearsDirectly() ? "ai" : "here",
+    ...chatHearing(),
     language: languageCode(config.language),
     languages: languageCatalog(),
     preferences: config.preferences || "",
@@ -975,6 +987,17 @@ function hearsDirectly() {
     (id === "openrouter" && !!config.routerAudio) ||
     (id === "chatgpt" && !config.localVoice)
   );
+}
+// Not every ChatGPT model takes sound. `deaf` says that the chosen one can't,
+// or null until ChatGPT was asked. Text from this computer works with all.
+function chatHearing() {
+  const model = modelSettings(config, providerEnv).chatgpt || chosen;
+  const matters =
+    provider() === "chatgpt" && !config.localVoice && configured();
+  return {
+    deaf: matters && (chatEars.has(model) ? !chatEars.get(model) : null),
+    hearers: [...chatEars.keys()].filter((id) => chatEars.get(id)),
+  };
 }
 function refreshSettings() {
   if (waylandOnly) return;
@@ -2307,6 +2330,7 @@ function coverScreen() {
 }
 function mark(s, center) {
   if (!overlay || overlay.isDestroyed()) return;
+  redraw?.leave();
   coverScreen();
   overlay.showInactive();
   if (windows && s.action === "label") {
@@ -2321,9 +2345,11 @@ function mark(s, center) {
 // screenshots, or the check that nothing changed there would see it.
 let pointing = false,
   pointerTimer,
+  redraw,
   unseen;
 async function showPointer({ x, y }, point, bounds) {
   if (!overlay || overlay.isDestroyed()) return;
+  redraw?.leave();
   clearTimeout(pointerTimer);
   clearTimeout(clearMarks);
   coverScreen();
@@ -3253,6 +3279,8 @@ function connect() {
       // Windows still sends pictures with the bar for a moment. Opensky would
       // take it for a change on the screen and not send the step.
       settled = delay(named ? 200 : windows ? pictureLag : 55);
+      // By then the system has let go of the bar.
+      redraw?.soon(30);
     }
   }
   // The image stays bound to its original target while the bar is visible.
@@ -3311,8 +3339,9 @@ function connect() {
         }
       : {}),
     speed: config.speed,
-    selected: (model) => {
+    selected: (model, models) => {
       chosen = model;
+      heardBy(models);
       refreshSettings();
     },
     audioEnabled: !!config.routerAudio,
@@ -4305,6 +4334,7 @@ else
         leftOut: () => driver.leftOut(overlay.getNativeWindowHandle()),
         showing: () => pointing,
       });
+    if (mac) redraw = new Redraw(overlay, coverScreen);
     bar = windowFor("bar", compact);
     if (windows) trueFocus(bar, () => driver.active());
     toBar = mail(bar.webContents);
