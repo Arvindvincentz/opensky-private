@@ -1012,3 +1012,62 @@ test("words typed in two steps are never quoted as the whole message", async () 
       assert.equal(asked[1].words, "Hello");
     }
 });
+
+test("a second reading of a spoken answer cannot reverse a refusal or approve an unclear reply", async (t) => {
+  const {
+    usePackagedWhisper,
+    expectLanguages,
+    transcribe,
+  } = require("../app/local-services");
+  const server = { start: async () => "http://127.0.0.1", spoken: "en" };
+  usePackagedWhisper(server);
+  expectLanguages(["es-ES", "en-US"]);
+  t.after(() => {
+    usePackagedWhisper(null);
+    expectLanguages([]);
+  });
+  for (const [first, second, expected] of [
+    ["No", "Allow", [false]],
+    ["Stop", "Allow", [false]],
+    ["Cancel", "unavailable", [false]],
+    ["Not sure", "No sé", []],
+    ["Don't allow", "Allow", []],
+    ["", "Allow", []],
+    ["Allow", "No", [false]],
+    ["Allow", "?", []],
+    ["Allow", "Permitir", [true]],
+  ]) {
+    const answers = [],
+      languages = [];
+    server.spoken = "en";
+    const request = async (_, { body }) => {
+      const language = body.get("language");
+      languages.push(language);
+      if (language === "es" && second === "unavailable")
+        throw Error("Speech server unavailable");
+      return {
+        ok: true,
+        json: async () => ({
+          text: language === "en" ? first : second,
+          language_probabilities: { en: 0.76, es: 0.24 },
+        }),
+      };
+    };
+    const heard = new Answer({
+      rate: 16000,
+      words: { yes: "Permitir", no: "Cancelar" },
+      answer: (yes) => answers.push(yes),
+      transcribe: (audio, signal, clip) =>
+        transcribe(audio, request, signal, "auto", undefined, clip),
+    });
+    for (let i = 0; i < 8; i++) heard.audio(block(0));
+    for (let i = 0; i < 5; i++) heard.audio(block(6000));
+    for (let i = 0; i < 18; i++) heard.audio(block(0));
+    await new Promise(setImmediate);
+    heard.close();
+    assert.deepEqual(answers, expected, first + " / " + second);
+    const refused = ["No", "Stop", "Cancel"].includes(first);
+    assert.deepEqual(languages, refused ? ["en"] : ["en", "es"]);
+    if (!expected.length) assert.equal(server.spoken, "en");
+  }
+});

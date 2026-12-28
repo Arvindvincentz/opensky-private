@@ -736,8 +736,8 @@ function listenForAnswer({ words, answer: reply, level }) {
     words,
     level,
     answer: reply,
-    transcribe: (audio, signal) =>
-      transcribe(audio, fetch, signal, language, tr),
+    transcribe: (audio, signal, clip) =>
+      transcribe(audio, fetch, signal, language, tr, clip),
   });
   answer = heard;
   return {
@@ -4381,8 +4381,10 @@ else
       });
       setup = new Setup({
         permissions: permissionState,
-        transcribe: (audio, signal) =>
-          transcribe(audio, fetch, signal, languageCode(config.language), tr),
+        transcribe: (audio, signal, clip) => {
+          const language = languageCode(config.language);
+          return transcribe(audio, fetch, signal, language, tr, clip);
+        },
         isScroll: (text) =>
           shortcuts.match(text, config.language)?.action === "scroll",
         stopListening: () => {
